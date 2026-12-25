@@ -297,7 +297,7 @@ function pollybird(f) { // the rainbow bird
 // ---------- power shots ----------
 function boltshot(f) {
   const p = new PX(16, 8), pts = [[0, 2], [5, 5], [4, 3], [10, 6], [9, 3], [15, 4]].map(([x, y]) => [x, f ? 7 - y : y]);
-  for (const [dy, c] of [[-1, '#ffb02e'], [1, '#ffe14d'], [0, '#ffffff']]) for (let i = 0; i < 5; i++) p.line(pts[i][0], pts[i][1] + dy, pts[i + 1][0], pts[i + 1][1] + dy, c);
+  for (const [dy, c] of [[-1, '#1f5fe0'], [1, '#4fa8ff'], [0, '#ffffff']]) for (let i = 0; i < 5; i++) p.line(pts[i][0], pts[i][1] + dy, pts[i + 1][0], pts[i + 1][1] + dy, c);
   p.rect(13, pts[5][1] - 1, 3, 3, '#ffffff'); p.set(12, pts[5][1], '#ffffff');
   return p;
 }
@@ -631,20 +631,67 @@ function tv(f) { // big outdoor news screen
   p.rect(40, 5, 3, 3, f ? '#ff3b3b' : '#7a1010');
   return p.outline(INK);
 }
-function tjShipSide() { // the heroes' ship, parked, nose to the right
-  const p = new PX(72, 48), W = '#f4f6fc', WS = '#c0c8dc', B = '#2f5fe0', BS = '#1f3fa0', G = '#ffd23f', M = '#7c8aa5', MD = '#56627f';
-  p.poly([[21, 30], [24, 30], [18, 45], [15, 45]], M); p.poly([[47, 30], [50, 30], [56, 45], [53, 45]], M);
-  p.rect(12, 45, 9, 2, MD); p.rect(50, 45, 9, 2, MD); p.rect(12, 45, 9, 1, '#b8c4e6'); p.rect(50, 45, 9, 1, '#b8c4e6');
-  p.rect(2, 19, 6, 8, '#3a4266'); p.poly([[6, 16], [11, 18], [11, 28], [6, 30]], MD); p.rect(6, 17, 1, 12, '#b8c4e6');
-  p.poly([[11, 17], [8, 3], [17, 3], [28, 15]], B); p.poly([[8, 3], [17, 3], [18, 5], [9, 5]], G); p.poly([[14, 6], [17, 6], [25, 15], [20, 15]], BS);
-  p.poly([[13, 28], [8, 37], [17, 37], [26, 30]], BS); p.rect(8, 36, 9, 1, G);
-  p.ell(36, 23, 28, 10, W);
-  recolor(p, (x, y, c) => { if (c !== W) return undefined; if (x >= 56) return y >= 26 ? BS : B; if (x === 54 || x === 55) return G; return y >= 28 ? WS : undefined; });
-  p.rect(10, 26, 44, 1, G); p.rect(10, 27, 44, 1, '#e0a21a');
-  p.ell(46, 19, 6.5, 4.2, BS); p.ell(46, 19, 5.5, 3.2, '#7fe0ff'); p.rect(42, 17, 4, 1, '#ffffff'); p.set(42, 18, '#d8f6ff');
-  p.stamp(emblemPX(false), 21, 14);
-  p.set(60, 21, '#bfd4ff'); p.set(61, 21, '#bfd4ff'); p.set(15, 21, WS); p.set(15, 24, WS);
-  return p.outline('#1a1f3a');
+function tjShipSide() { // the heroes' star cruiser, parked, nose to the right: gunmetal greys with a dull teal glow
+  const K = 1.5, p = new PX(384, 156), q = (v) => Math.round(v * K);
+  const P = (pts, c) => p.poly(pts.map(([x, y]) => [q(x), q(y)]), c), R = (x, y, w, h, c) => p.rect(q(x), q(y), q(w), q(h), c);
+  const H1 = '#6b7482', H2 = '#4a515e', H3 = '#8a93a3', D = '#2c3039', DD = '#23272f', TEAL = '#4f97a3', GLOW = '#9fd6dc', AMB = '#a8843c';
+  // landing legs
+  P([[58, 74], [63, 74], [57, 100], [52, 100]], H2); P([[176, 72], [181, 72], [189, 100], [184, 100]], H2);
+  R(46, 100, 17, 3, D); R(179, 100, 17, 3, D);
+  // engines
+  R(6, 44, 22, 28, D); [46, 55, 64].forEach((y) => { R(0, y, 7, 6, DD); R(0, y + 1.5, 3, 3, GLOW); });
+  // tail fin, mast and bridge
+  P([[100, 38], [90, 8], [104, 8], [118, 37]], H2); R(96, 2, 1, 7, H3);
+  P([[120, 37], [130, 20], [168, 20], [184, 37]], '#59616e'); R(134, 24, 34, 4, TEAL); R(134, 24, 34, 1, GLOW);
+  // keel pod with the hatch
+  P([[70, 75], [82, 88], [150, 88], [164, 73]], '#414854'); R(100, 78, 30, 8, D); R(100, 78, 30, 1, AMB);
+  // hull: a long wedge
+  P([[20, 52], [40, 40], [170, 36], [236, 50], [250, 58], [236, 66], [170, 74], [40, 76], [20, 66]], H1);
+  recolor(p, (x, y, c) => (c === H1 && y >= q(61) ? H2 : undefined));
+  p.line(q(40), q(41), q(170), q(37), H3); p.line(q(170), q(37), q(236), q(51), H3);
+  [60, 86, 112, 138, 164, 190, 214].forEach((x) => { for (let y = 0; y < p.h; y++) { const c = p.get(q(x), y); if (c === H1) p.set(q(x), y, '#59616e'); else if (c === H2) p.set(q(x), y, '#3d434e'); } });
+  for (let x = q(40); x < q(238); x++) { const c = p.get(x, q(58)); if (c === H1 || c === '#59616e') p.set(x, q(58), TEAL); }
+  for (let x = 50; x <= 160; x += 9) R(x, 49, 2, 2, '#7fb7c0');
+  R(206, 47, 16, 3, D); R(207, 47.6, 14, 1.4, TEAL);
+  // turrets
+  R(188, 42, 12, 3, D); p.line(q(200), q(43), q(214), q(41), D); R(196, 66, 16, 3, D); p.line(q(212), q(67), q(226), q(69), D);
+  p.stamp(emblemPX(false), q(66), q(62));
+  return p.outline('#16191f');
+}
+function consoleBox(f) { // a ship's machine: 0 = working, 1 = broken
+  const p = new PX(24, 24);
+  p.rect(3, 10, 18, 14, '#4a515e'); p.rect(3, 10, 18, 1, '#8a93a3'); p.rect(5, 2, 14, 9, '#2c3039'); p.rect(6, 3, 12, 7, f ? '#c0392b' : '#3f9fa8');
+  if (f) { p.line(7, 4, 16, 8, '#ffb0a0'); p.line(16, 4, 7, 8, '#ffb0a0'); } else { p.rect(7, 4, 6, 1, '#b9eef2'); p.rect(7, 6, 9, 1, '#b9eef2'); p.rect(7, 8, 4, 1, '#b9eef2'); }
+  [[6, '#a8843c'], [10, f ? '#ff5a5a' : '#6fe06a'], [14, '#8a93a3']].forEach(([x, c]) => p.rect(x, 14, 3, 2, c));
+  p.rect(6, 19, 12, 1, '#2c3039');
+  return p.outline('#16191f');
+}
+function powerCore(f) { // 0 and 1 = glowing, 2 = nearly empty
+  const p = new PX(32, 56), low = f === 2, G1 = low ? '#8a3a2a' : f ? '#bff6ff' : '#7fe0ee', G2 = low ? '#5a2018' : '#3f9fb0';
+  p.rect(4, 48, 24, 8, '#4a515e'); p.rect(4, 48, 24, 1, '#8a93a3'); p.rect(4, 0, 24, 6, '#4a515e'); p.rect(4, 5, 24, 1, '#2c3039');
+  p.rect(8, 6, 16, 42, '#1a2630'); p.rect(8, 6, 2, 42, '#34485a'); p.rect(22, 6, 2, 42, '#101820');
+  p.ell(16, 27, 6, low ? 6 : 9 + f, G2); p.ell(16, 27, 4, low ? 3 : 6 + f, G1); if (!low) p.ell(16, 27, 1.5, 3, '#ffffff');
+  p.rect(13, 50, 6, 3, low ? '#ff5a5a' : '#6fe06a');
+  return p.outline('#16191f');
+}
+function powerBox(f) { // the little box that powers the teleporter: 0 = empty, 1 = full
+  const p = new PX(20, 20);
+  p.rect(2, 4, 16, 16, '#4a515e'); p.rect(2, 4, 16, 1, '#8a93a3'); p.rect(8, 1, 4, 3, '#2c3039');
+  p.rect(5, 7, 10, 9, f ? '#fff6c8' : '#101820'); if (!f) p.rect(9, 10, 2, 3, '#34485a');
+  return p.outline('#16191f');
+}
+function darkTower() { // the giant tower on Planet Darkness
+  const p = new PX(112, 224), S = '#241433', S2 = '#170b22', L = '#3a2250', WIN = '#c8962e', K = '#0a0414';
+  p.rect(24, 30, 64, 194, S); p.rect(24, 30, 6, 194, L); p.rect(78, 30, 10, 194, S2);
+  for (let i = 0; i < 5; i++) {
+    const y = 44 + i * 36;
+    p.rect(18, y + 26, 76, 4, S2); p.rect(18, y + 26, 76, 1, L);
+    [36, 52, 68].forEach((x) => { p.rect(x, y, 7, 12, K); p.rect(x + 1, y + 1, 5, 10, WIN); p.rect(x + 3, y + 1, 1, 10, K); });
+  }
+  p.rect(16, 22, 80, 10, S); for (let x = 16; x < 96; x += 12) p.rect(x, 14, 7, 8, S);
+  p.poly([[40, 14], [56, 0], [72, 14]], S2); p.rect(54, 4, 4, 4, '#9fe8ff');
+  p.rect(48, 202, 16, 22, K); p.ell(56, 202, 8, 6, K);
+  return p.outline(K);
 }
 
 // ---------- the space shooter ----------
@@ -800,7 +847,8 @@ export function makeSpriteTextures2(scene) {
   sheet(scene, 'portal', [portal(0), portal(1), portal(2)]);
   single(scene, 'stem', stem()); single(scene, 'pod', pod()); single(scene, 'sparktree', sparkTree()); single(scene, 'bigtree', bigTree());
   single(scene, 'safehouse', safehouse()); single(scene, 'bunkbed', bunkbed()); single(scene, 'palm', palm()); single(scene, 'bigshroom', bigShroom());
-  single(scene, 'fern', fern()); single(scene, 'tjship_side', tjShipSide());
+  single(scene, 'fern', fern()); single(scene, 'tjship_side', tjShipSide()); single(scene, 'darktower', darkTower());
+  sheet(scene, 'console', [consoleBox(0), consoleBox(1)]); sheet(scene, 'core', [powerCore(0), powerCore(1), powerCore(2)]); sheet(scene, 'powerbox', [powerBox(0), powerBox(1)]);
   canvasTex(scene, 'beam', 40, 120, drawBeam);
   // space shooter
   two('tjship', tjShip); two('blast', blast); two('voidling0', voidling0); two('voidling1', voidling1); two('voidling2', voidling2); two('starbit', starbit);
@@ -818,6 +866,6 @@ export function makeSpriteTextures2(scene) {
   a('forcefield_hum', 'forcefield', 10); a('fogwall_swirl', 'fogwall', 4); a('laserbar_hum', 'laserbar', 12);
   a('sprout_glow', 'sprout', 4); a('ufo_fly', 'ufo', 6); a('portal_spin', 'portal', 8, [1, 2]);
   a('sparkstar_glow', 'sparkstar', 6); a('sparkseed_glow', 'sparkseed', 5); a('tv_news', 'tv', 3);
-  a('tjship_fly', 'tjship', 12); a('blast_fly', 'blast', 14);
+  a('tjship_fly', 'tjship', 12); a('blast_fly', 'blast', 14); a('core_glow', 'core', 4);
   a('voidling0_fly', 'voidling0', 6); a('voidling1_fly', 'voidling1', 6); a('voidling2_fly', 'voidling2', 6); a('starbit_glow', 'starbit', 8);
 }

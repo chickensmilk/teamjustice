@@ -6,6 +6,7 @@ import { G } from '../state.js';
 import { HELP } from '../game/input.js';
 import { Touch } from '../game/touch.js';
 import { stage2, stage3, stage4, stage5, ending } from './levels2.js';
+import { ship, dark, tower, towertop } from './levels3.js';
 
 export const keys = (name) => (Touch.enabled && G.players === 1 ? HELP.touch[name] : G.players === 2 ? `${HELP[2][0][name]} (P1) or ${HELP[2][1][name]} (P2)` : HELP[1][name]);
 
@@ -158,7 +159,7 @@ function stage1() {
   b.zone(0, 64, { bg: 'village', music: 'village', title: 'THE VILLAGE' });
   b.zone(64, 198, { bg: 'canyon', music: 'canyon', title: 'CREATURE CANYON', sub: 'WELCOME TO' });
   b.zone(198, 332, { bg: 'plains', music: 'plains', title: 'POWER PLAINS' });
-  b.zone(332, 466, { bg: 'mountain', music: 'mountain', title: 'MAGIC MOUNTAIN', weather: 'snow' });
+  b.zone(332, 466, { bg: 'mountain', music: 'magicmt', title: 'MAGIC MOUNTAIN', weather: 'snow' });
   b.zone(466, 584, { bg: 'mischief', music: 'mischief', title: 'MT. MISCHIEF', weather: 'rain' });
   return { ...b.done(), stage: 'stage1' };
 }
@@ -200,4 +201,5 @@ function hub() {
   return { ...b.done() };
 }
 
-export const LEVELS = { home, mayor, stage1, return1, hub, stage2, stage3, stage4, stage5, ending };
+export const LEVELS = { home, mayor, stage1, return1, hub, stage2, stage3, stage4, stage5, ending,
+  ship, dark, tower1: tower(0), tower2: tower(1), tower3: tower(2), tower4: tower(3), towertop };

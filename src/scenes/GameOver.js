@@ -28,7 +28,7 @@ export class GameOver extends Phaser.Scene {
     this.going = true; Chip.sfx('select');
     Object.assign(G, { lives: 3, hearts: 3, flags: {}, cp: null }); saveGame();
     this.cameras.main.fadeOut(300);
-    this.time.delayedCall(320, () => (this.level === 'space' ? this.scene.start('Space') : this.scene.start('Play', { level: this.level })));
+    this.time.delayedCall(320, () => this.scene.start('Play', { level: this.level }));
   }
   update(t) {
     const J = Phaser.Input.Keyboard.JustDown, k = this.keys;

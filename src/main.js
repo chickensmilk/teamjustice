@@ -4,7 +4,6 @@ import { Boot } from './scenes/Boot.js';
 import { Title } from './scenes/Title.js';
 import { Play } from './scenes/Play.js';
 import { GameOver } from './scenes/GameOver.js';
-import { Space } from './scenes/Space.js';
 import { W, H, FONT } from './game/ui.js';
 import { initTouch } from './game/touch.js';
 
@@ -19,7 +18,7 @@ async function start() {
     backgroundColor: '#05060f',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     physics: { default: 'arcade', arcade: { gravity: { y: 900 }, tileBias: 16 } },
-    scene: [Boot, Title, Play, GameOver, Space],
+    scene: [Boot, Title, Play, GameOver],
   });
 }
 start();

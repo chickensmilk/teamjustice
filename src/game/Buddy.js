@@ -34,7 +34,8 @@ export class Buddy extends Phaser.Physics.Arcade.Sprite {
     // Polly is a bird: she carries her friends
     if (o.bird > 0 || (o.carrier && o.carrier.bird > 0)) {
       const c = o.bird > 0 ? o : o.carrier, y = c.y + (this.kind === 'hero' ? 6 : 12);
-      b.allowGravity = false; this.setPosition(c.x - c.facing * 6, y); b.reset(c.x - c.facing * 6, y);
+      const x = c.x - c.facing * (this.gap * 0.4 - 2); // the whole team hangs on in a row
+      b.allowGravity = false; this.setPosition(x, y); b.reset(x, y);
       this.setFlipX(c.facing < 0); this.pose('_fall'); this.stuck = 0; this.go = false;
       return;
     }

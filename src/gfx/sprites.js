@@ -347,6 +347,11 @@ function pedestal() {
 export function makeSpriteTextures(scene) {
   sheet(scene, 'dog', [dog(0), dog(1)]);
   sheet(scene, 'cat', [cat(0), cat(1)]);
+  // Polly's dog and cat shapes: the same animals in her rainbow colours
+  const RB = ['#a05cff', '#3f8cff', '#4fd35a', '#ffe14d', '#ff9a2e', '#ff4d4d'];
+  const rain = (p, keep) => { for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const c = p.get(x, y); if (c && !keep.includes(c)) p.set(x, y, RB[Math.min(5, Math.floor((x / p.w) * 6))]); } return p; };
+  sheet(scene, 'pollydog', [0, 1].map((f) => rain(dog(f), ['#4a1508', INK, '#ffffff'])));
+  sheet(scene, 'pollycat', [0, 1].map((f) => rain(cat(f), ['#4a3220', '#2a6a2a', INK])));
   sheet(scene, 'blob', [blob(0), blob(1)]);
   [['spark', spark], ['zapfly', zapfly], ['ember', ember], ['snowy', snowy], ['bat', bat], ['imp', imp]].forEach(([k, fn]) => sheet(scene, k, [fn(0), fn(1)]));
   sheet(scene, 'dragon', [dragon(0), dragon(1)]);
@@ -386,7 +391,7 @@ export function makeSpriteTextures(scene) {
   single(scene, 'px', new PX(2, 2).rect(0, 0, 2, 2, '#ffffff'));
 
   const a = (key, tex, rate = 6) => scene.anims.create({ key, frames: [{ key: tex, frame: 0 }, { key: tex, frame: 1 }], frameRate: rate, repeat: -1 });
-  a('dog_walk', 'dog', 8); a('cat_walk', 'cat', 9); a('blob_walk', 'blob', 3); a('dragon_fly', 'dragon', 6); a('axolotl_walk', 'axolotl', 5);
+  a('dog_walk', 'dog', 8); a('cat_walk', 'cat', 9); a('pollydog_walk', 'pollydog', 8); a('pollycat_walk', 'pollycat', 9); a('blob_walk', 'blob', 3); a('dragon_fly', 'dragon', 6); a('axolotl_walk', 'axolotl', 5);
   a('spark_walk', 'spark', 12); a('zapfly_fly', 'zapfly', 14); a('ember_walk', 'ember', 5); a('snowy_walk', 'snowy', 7); a('bat_fly', 'bat', 9); a('imp_walk', 'imp', 8);
   a('mischief_idle', 'mischief', 6); a('gem_spin', 'gem', 4); a('fireball_fly', 'fireball', 14); a('orb_fly', 'orb', 12); a('lightstar_glow', 'lightstar', 5);
 }

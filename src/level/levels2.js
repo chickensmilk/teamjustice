@@ -6,6 +6,7 @@ import { G, saveGame } from '../state.js';
 import { keys } from './levels.js';
 import { Chip } from '../audio/chip.js';
 import { Touch } from '../game/touch.js';
+import { W } from '../game/ui.js';
 
 const TS = 16;
 const RAINBOW = [0xff4d4d, 0xff9a2e, 0xffe14d, 0x4fd35a, 0x3f8cff, 0xa05cff, 0xffffff];
@@ -56,7 +57,7 @@ function freeElectro(sc) {
   ], () => {
     const n = sc.npcs.electro, c = sc.npcs.cell;
     if (c) c.setFrame(1);
-    if (n) { sc.burst(n.x, n.y - 14, { tex: 'sparkle', tints: [0xffe84a, 0xffffff], n: 16, speed: 120, life: 500, grav: 0 }); n.destroy(); sc.npcs.electro = null; }
+    if (n) { sc.burst(n.x, n.y - 14, { tex: 'sparkle', tints: [0x4fa8ff, 0xffffff], n: 16, speed: 120, life: 500, grav: 0 }); n.destroy(); sc.npcs.electro = null; }
     Chip.sfx('door'); sc.joinHero('electro');
     sc.time.delayedCall(600, () => sc.dialog.say([
       { who: 'electro', text: 'Thank you! The aliens beamed me up from my planet too.' },
@@ -251,7 +252,7 @@ export function stage3() {
   b.ground(112, 118, 22, 'moss').ground(118, 124, 24, 'moss').ground(124, 214, 26, 'moss');
   b.gemRow(113, 21, 3).gemRow(119, 23, 3);
   b.ent('trigger', 127, 26, { fn: once('gang', (sc) => sc.dialog.say([
-    { who: 'plant', text: "Oh no! It's La La and her gang!" },
+    { who: 'plant', text: "No, it's La La's minions!" },
     { who: 'plant', text: "Don't worry. I can use my power to make them float!" },
   ])) });
   b.ent('ladybug', 133, 26).ent('ladybug', 139, 26).ent('shroom', 143, 26).ent('ladybug', 147, 26).ent('moth', 150, 26);
@@ -492,32 +493,18 @@ export function stage4() {
 // ================================================================ STAGE 5: THE BLACK HOLE BETA
 function blastOff(sc) {
   const t = Touch.enabled && G.players === 1;
-  sc.dialog.showCard('HOW TO FLY THE SPACESHIP', G.players === 2 ? [
-    'The ship has 5 stations. Each player works one.',
-    'P1: 1-5 choose, ARROWS use it, ENTER fires.',
-    'P2: W/S choose, A/D use it, F fires.',
-    '1 MOVE  2 AIM  3 POWER (longer shots)',
-    '4 SHIELD  5 STAR BEAM (needs 8 stars)',
-    "Shoot the monster's EYE when it opens!",
-  ] : [
-    'The ship has 5 stations.',
-    t ? 'Tap a station to choose it.' : 'Keys 1 to 5 choose a station.',
-    t ? 'ARROWS work the station. FIRE shoots.' : 'ARROWS work the station. X shoots.',
-    '1 MOVE  2 AIM  3 POWER (longer shots)',
-    '4 SHIELD  5 STAR BEAM (needs 8 stars)',
-    "Shoot the monster's EYE when it opens!",
-  ], () => {
-    sc.leaving = true; sc.setPaused(true); Chip.sfx('warp'); Chip.stop();
-    sc.cameras.main.fadeOut(400);
-    sc.time.delayedCall(430, () => sc.scene.start('Space'));
-  });
+  sc.dialog.showCard('HOW TO RUN THE SPACESHIP', [
+    'Three heroes run the ship: 1 ENGINE ROOM, 2 BLASTER, 3 COCKPIT.',
+    t ? 'Tap a station (or SWAP) to become that hero.' : 'Press 1, 2 or 3 (or SWAP) to become that hero.',
+    'A station broke? Run to its machine and use your POWER to fix it.',
+    'The POWER CORE in the middle needs a blast of hero power every 90 seconds.',
+    'Keep flying for 5 minutes to beat the Beta Monster!',
+  ], () => { Chip.sfx('warp'); G.hearts = 3; sc.goto('ship'); });
 }
-/** Heroes who are not being played stand around as friends. */
-const lineUp = (b, x0, g, step = 2) => G.heroes.filter((id) => !G.active.includes(id)).forEach((id, i) => b.ent('npc', x0 + i * step, g, { tex: 'hero_' + id, anim: id + '_idle', flip: i % 2 === 0 }));
 
 export function stage5() {
-  const b = new LevelBuilder(124, 22), g = 16;
-  b.ground(0, 124, g, 'grass').surface(0, 24, g, T.METAL).surface(24, 84, g, T.COBBLE).surface(84, 124, g, T.PAD);
+  const b = new LevelBuilder(140, 22), g = 16;
+  b.ground(0, 140, g, 'grass').surface(0, 24, g, T.METAL).surface(24, 84, g, T.COBBLE).surface(84, 140, g, T.PAD);
   b.ent('deco', 8, g, { tex: 'base2' }).spawn('start', 14, g);
   b.ent('deco', 21, g, { tex: 'tv', anim: 'tv_news', depth: 4 });
   [34, 47, 60, 73].forEach((x, i) => b.ent('deco', x, g, { tex: 'house', flip: i % 2 === 1 }));
@@ -526,11 +513,10 @@ export function stage5() {
     b.ent('touch', x, g, { r: 14, once: false, cool: 6, fn: (sc) => sc.say1(frame === 0 ? 'mayor' : 'villager', text) });
   });
   b.gemRow(28, g - 1, 4).gemRow(49, g - 2, 4, 1).gemRow(77, g - 1, 4);
-  b.ent('sign', 86, g, { text: `THE LAUNCH PAD. Stand at the spaceship and press ${keys('down')} to blast off!` });
-  lineUp(b, 89, g);
-  b.ent('deco', 108, g, { tex: 'tjship_side', depth: 4 });
-  b.ent('door', 108, g, { hidden: true, prompt: 'BLAST OFF!', fn: blastOff });
-  b.zone(0, 124, { bg: 'village', music: 'news', title: 'BREAKING NEWS!', sub: 'THE FINALE' });
+  b.ent('sign', 88, g, { text: `THE LAUNCH PAD. Stand at the hatch under the spaceship and press ${keys('down')} to blast off!` });
+  b.ent('deco', 112, g, { tex: 'tjship_side', depth: 4 }); // the star cruiser: 24 tiles long
+  b.ent('door', 110, g, { hidden: true, prompt: 'BLAST OFF!', fn: blastOff });
+  b.zone(0, 140, { bg: 'village', music: 'news', title: 'BREAKING NEWS!', sub: 'THE FINALE' });
   return { ...b.done(), stage: 'stage5', onStart: (sc) => sc.dialog.say([
     { who: 'reporter', text: 'BREAKING NEWS! A black hole named BETA is heading straight for the Vargas Galaxy!' },
     { who: 'reporter', text: 'You say it "BET-uh". And Beta is HUNGRY.' },
@@ -540,23 +526,30 @@ export function stage5() {
   ]) };
 }
 
-// ================================================================ THE ENDING
+// ================================================================ THE ENDING: the teleporter brings everyone home
 export function ending() {
   const b = new LevelBuilder(44, 22), g = 16;
   b.ground(0, 44, g, 'grass').surface(0, 30, g, T.METAL).surface(30, 44, g, T.COBBLE);
-  b.ent('deco', 10, g, { tex: 'base2' }).ent('deco', 37, g, { tex: 'tjship_side', depth: 4 });
-  b.spawn('start', 21, g);
-  lineUp(b, 3, g, 2.2);
-  b.ent('npc', 27, g, { tex: 'villager', frame: 0, flip: true }).ent('npc', 30, g, { tex: 'villager', frame: 1, flip: true }).ent('npc', 32, g, { tex: 'villager', frame: 2, flip: true });
-  b.zone(0, 44, { bg: 'village', music: 'ending', title: 'HOME' });
+  b.ent('deco', 9, g, { tex: 'base2' }).ent('deco', 39, g, { tex: 'house' });
+  b.spawn('start', 20, g);
+  [[26, 0], [28, 1], [30, 2], [32, 1], [34, 2]].forEach(([x, frame], i) => b.ent('npc', x, g, { tex: 'villager', frame, flip: true, id: 'v' + i }));
+  b.zone(0, 44, { bg: 'village', music: 'ending', title: 'HOME!' });
   return { ...b.done(), stage: 'stage5', onStart: (sc) => {
-    const boom = () => { if (!sc.sys.isActive() || sc.levelId !== 'ending') return; const cam = sc.cameras.main; sc.burst(cam.scrollX + 30 + Math.random() * 320, cam.scrollY + 20 + Math.random() * 70, { tints: RAINBOW, n: 26, speed: 150, life: 1100, grav: 120, scale: 1.5 }); sc.time.delayedCall(450, boom); };
+    const cam = sc.cameras.main;
+    cam.flash(600);
+    sc.heroes.forEach((h) => sc.burst(h.x, h.y - 12, { tex: 'sparkle', tints: RAINBOW, n: 20, speed: 120, life: 600, grav: 0 }));
+    // confetti falls and fireworks pop for as long as the party lasts
+    sc.add.particles(0, 0, 'px', { x: { min: 0, max: W }, y: -4, speedY: { min: 40, max: 95 }, speedX: { min: -24, max: 24 }, lifespan: 4200, frequency: 22, tint: RAINBOW, scale: { min: 1, max: 2 }, rotate: { min: 0, max: 360 } }).setScrollFactor(0).setDepth(70);
+    const boom = () => { if (!sc.sys.isActive() || sc.levelId !== 'ending') return; sc.burst(cam.scrollX + 30 + Math.random() * 320, cam.scrollY + 20 + Math.random() * 70, { tints: RAINBOW, n: 26, speed: 150, life: 1100, grav: 120, scale: 1.5 }); sc.time.delayedCall(450, boom); };
     boom(); Chip.sfx('star');
+    // the whole village jumps for joy
+    [0, 1, 2, 3, 4].forEach((i) => { const v = sc.npcs['v' + i]; if (v) sc.tweens.add({ targets: v, y: v.y - 10, duration: 220, yoyo: true, repeat: -1, delay: i * 90, ease: 'Sine.easeOut' }); });
     sc.dialog.say([
-      { who: 'everyone', text: 'WE WIN!' },
-      { who: 'mayor', text: 'Team Justice saved the whole Vargas Galaxy! Three cheers for our heroes!' },
+      { who: 'villager', name: 'EVERYONE IN THE VILLAGE', text: 'YAY! THEY ARE BACK! HOORAY FOR TEAM JUSTICE!' },
+      { who: 'everyone', text: 'YAY! WE MADE IT HOME!' },
+      { who: 'mayor', text: 'You saved the whole Vargas Galaxy AND escaped Planet Darkness! Three cheers for our heroes!' },
       { who: 'inferno', text: 'We did it together. Nine heroes, two pets and one great team.' },
-      { who: 'water', text: 'And our base is better than ever. It is good to be home.' },
+      { who: 'water', text: 'It is so good to be home.' },
     ], () => sc.win('stage5', 'THE END', [
       'The black hole Beta is gone, and the Vargas Galaxy is at peace.',
       gemsLine(),

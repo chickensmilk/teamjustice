@@ -24,12 +24,15 @@ const BAD_FLOOR = [T.ZAP, T.SPIKE, T.LASER]; // standing on these hurts
 const SHOTS = {
   fire: { tex: 'fireball', anim: 'fireball_fly', v: 240, life: 0.7, sfx: 'fire', pop: [0xff9a1f, 0xffe14d], flip: true },
   water: { tex: 'bubble', v: 160, life: 0.95, sfx: 'water', pop: [0x9fe8ff, 0xffffff] },
-  bolt: { tex: 'boltshot', anim: 'boltshot_fly', v: 330, life: 0.5, sfx: 'bolt', pop: [0xffe84a, 0xffffff], flip: true, pierce: true },
+  bolt: { tex: 'boltshot', anim: 'boltshot_fly', v: 330, life: 0.5, sfx: 'bolt', pop: [0x4fa8ff, 0xffffff], flip: true, pierce: true },
   plant: { tex: 'seedshot', v: 190, life: 0.9, sfx: 'seed', pop: [0x4fc23a, 0x9af07a] },
   wind: { tex: 'windshot', anim: 'windshot_fly', v: 215, life: 0.55, sfx: 'wind', pop: [0xe8dcff, 0xffffff], flip: true, pierce: true },
   ice: { tex: 'iceshot', anim: 'iceshot_fly', v: 175, life: 0.75, sfx: 'ice', pop: [0x9fe8ff, 0xffffff] },
   earth: { tex: 'rockshot', v: 150, vy: -200, grav: 620, life: 1.8, sfx: 'rock', pop: [0xa8672a, 0x9aa0a8], spin: true },
 };
+// Polly's animal shapes: creatures of the same kind leave her alone
+const FRIENDS = { bird: ['gull'], dog: ['dog', 'wolf'], cat: ['cat'] };
+const MORPH_TIP = { bird: 'BIRD! TAP JUMP TO FLAP.\nOTHER BIRDS WILL NOT HURT YOU.', dog: 'DOG! YOU RUN FAST.\nDOGS AND WOLVES WILL NOT HURT YOU.', cat: 'CAT! YOU JUMP HIGH.\nCATS WILL NOT HURT YOU.', none: 'POLLY AGAIN!' };
 const WALL_FX = {
   fire: { sfx: 'burn', tints: [0xff5a1a, 0xff9a1f, 0xffe14d] }, bolt: { sfx: 'zap', tints: [0x5affc8, 0xffffff] }, wind: { sfx: 'wind', tints: [0xffffff, 0xd8d8e8] },
   earth: { sfx: 'explode', tints: [0x9aa0a8, 0x6a6f7a, 0xa8672a] }, ice: { sfx: 'ice', tints: [0x9fe8ff, 0xffffff] },
@@ -117,6 +120,7 @@ export class Play extends Phaser.Scene {
     this.numKeys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'].map((k) => this.input.keyboard.addKey(k));
 
     this.updateZone(true);
+    if (L.init) L.init(this); // a level's own machines and displays (the spaceship, the teleporter)
     if (L.save !== false) { G.level = this.levelId; if (!this.useCp) G.cp = null; saveGame(); }
     if (L.onStart && !this.useCp) this.time.delayedCall(450, () => L.onStart(this));
     if (this.levelId === 'hub' && G.won) { G.won = false; this.time.delayedCall(2900, () => this.celebrate()); } // after the Door World's own title has faded
@@ -179,10 +183,14 @@ export class Play extends Phaser.Scene {
     const walker = (owner, kind, tex, gap) => { const s = new Buddy(this, owner, kind, tex, gap); this.buddies.add(s); this.followers.push({ spr: s, kind, owner }); return s; };
     // friends in the air glide along beside their hero
     const flyer = (owner, kind, spr, off, up, bob) => this.followers.push({ spr: spr.setOrigin(0.5, 1).setDepth(17), kind, owner, off, up, bob });
-    if (one) walker(h0, 'hero', 'hero_' + G.active[1], 20).setHero(G.active[1]);
+    if (this.L.noFollow) return; // everyone is at their own post
+    // every hero on the team who is not being played runs along behind, one after another
+    const playing = this.heroes.map((h) => h.heroId);
+    let gap = 20;
+    G.heroes.filter((id) => !playing.includes(id)).forEach((id) => { walker(h0, 'hero', 'hero_' + id, gap).setHero(id); gap += 13; });
     if (hasPets()) {
       flyer(h0, 'dragon', this.add.sprite(h0.x - 26, h0.y - 24, 'dragon', 0).play('dragon_fly'), 28, 24, 5);
-      walker(h1, 'axolotl', 'axolotl', one ? 38 : 22).play('axolotl_walk');
+      walker(h1, 'axolotl', 'axolotl', one ? gap + 6 : 22).play('axolotl_walk');
     }
     if (this.L.star && !this.starPlaced) flyer(h0, 'star', this.add.sprite(h0.x - 14, h0.y - 34, 'lightstar', 0).play('lightstar_glow').setScale(1.5), 14, 34, 4);
     const c = this.L.carry && this.L.carry(); // a treasure the team is carrying in this stage (a spark star, a seed)
@@ -201,12 +209,13 @@ export class Play extends Phaser.Scene {
     Touch.setDim(this.dialog.active);
     const heroes = this.heroes;
     const num = this.numKeys.map((k) => Phaser.Input.Keyboard.JustDown(k)).indexOf(true); // 1 to 9 pick a hero straight away
-    if (num >= 0 && G.heroes[num]) this.pickHero(heroes[0], G.heroes[num]);
+    if (num >= 0) { if (this.L.pick) this.L.pick(this, num, heroes[0]); else if (G.heroes[num]) this.pickHero(heroes[0], G.heroes[num]); }
     if (!this.paused) {
       heroes.forEach((h) => { h.tick(dt); this.checkHazards(h); });
       this.updateShots(dt);
       this.updateWorld(dt);
       if (G.players === 2) this.keepTogether();
+      if (this.L.tick) this.L.tick(this, dt);
     } else heroes.forEach((h) => { h.rest(dt); this.checkHazards(h); }); // the story is talking: everyone lands and waits
     this.updateFollowers(dt);
     // camera target
@@ -358,8 +367,9 @@ export class Play extends Phaser.Scene {
   // ------------------------------------------------------------ powers
   usePower(h) {
     if (this.paused) return;
+    if (this.L.onPower && this.L.onPower(this, h)) return; // the power went into a machine
     const kind = h.def.power, dir = h.facing, strong = hasPets(), g = h.g || 1;
-    if (kind === 'animal') { if (h.startBird()) { Chip.sfx('swap'); this.hint('TAP JUMP TO FLAP YOUR WINGS!'); } return; }
+    if (kind === 'animal') { const f = h.morph(); if (f) { Chip.sfx('swap'); this.say2(MORPH_TIP[f], 2.4); } return; }
     if (kind === 'light') { h.cool = 0.7; return this.flash(h); }
     if (kind === 'wind' && !h.onFloor && h.airBoost) { // a gust under his feet lifts Gust higher
       h.airBoost = false; h.body.setVelocityY(-255 * g);
@@ -476,6 +486,7 @@ export class Play extends Phaser.Scene {
     if (e.dead || this.paused) return;
     if (e.stun > 0) { e.hp = 0; e.die(); h.body.setVelocityY(-190); return; }
     if (h.g > 0 && h.body.velocity.y > 20 && h.body.bottom <= e.body.top + 12) { e.hit('stomp'); h.body.setVelocityY(h.pad.jump() ? -300 : -210); return; }
+    if (h.form && (FRIENDS[h.form] || []).includes(e.kind)) return; // Polly looks like one of them
     this.hurt(h, e.x);
   }
   heroVsBoss(h) {
@@ -538,19 +549,16 @@ export class Play extends Phaser.Scene {
     this.cameras.main.fadeOut(350);
     this.time.delayedCall(380, () => this.scene.restart({ level, spawn }));
   }
-  swapHero(h) { const list = G.heroes; this.pickHero(h, list[(list.indexOf(h.heroId) + 1) % list.length]); }
+  swapHero(h) { if (this.L.pick) return this.L.pick(this, 'next', h); const list = G.heroes; this.pickHero(h, list[(list.indexOf(h.heroId) + 1) % list.length]); }
   /** Change which hero a player is using (the SWAP button steps to the next one; the number keys and the row of faces pick one). */
   pickHero(h, next) {
+    if (this.L.pick) return this.L.pick(this, next, h);
     if (this.paused || this.leaving || !h || h.heroId === next || !G.heroes.includes(next)) return;
-    if (G.players === 1) {
-      const cur = G.active[0];
-      G.active = [next, cur]; h.setHero(next);
-      const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setHero(cur);
-    } else {
-      const other = this.heroes[1 - h.index];
-      if (next === other.heroId) { other.setHero(h.heroId); G.active[other.index] = other.heroId; }
-      h.setHero(next); G.active[h.index] = next;
-    }
+    const cur = h.heroId, other = this.heroes[1 - h.index];
+    if (other && next === other.heroId) { other.setHero(cur); G.active[other.index] = cur; } // the two players trade heroes
+    else { const f = this.followers.find((q) => q.kind === 'hero' && q.spr.heroId === next); if (f) f.spr.setHero(cur); } // trade places with the friend following behind
+    h.setHero(next); G.active[h.index] = next;
+    if (G.players === 1) G.active[1] = cur;
     Chip.sfx('swap'); this.hud.refresh();
     if (G.heroes.length > 2) this.say2(h.def.name + ': ' + h.def.powerName, 1.2);
     this.burst(h.x, h.y - 14, { tex: 'sparkle', tints: [hex(h.def.light), 0xffffff], n: 8, speed: 70, life: 350, grav: 0 });
@@ -636,8 +644,8 @@ export class Play extends Phaser.Scene {
     if (G.players === 1) {
       const cur = G.active[0], h = this.heroes[0];
       G.active = [fresh[0], cur]; h.setHero(fresh[0]);
-      const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setHero(cur);
     }
+    this.refollow(); // the new heroes line up behind
     Chip.sfx('powerup'); this.hud.refresh(); saveGame();
     this.heroes.forEach((h) => this.burst(h.x, h.y - 14, { tex: 'sparkle', tints: RAINBOW, n: 16, speed: 110, life: 600, grav: 0 }));
     this.say2((fresh.length > 1 ? `${fresh.length} NEW HEROES` : HEROES[fresh[0]].name) + ' JOINED TEAM JUSTICE!\n' + (Touch.enabled ? 'SWAP, OR TAP A HERO AT THE TOP' : G.players === 2 ? 'PRESS SWAP TO CHOOSE YOUR HERO' : 'SWAP, OR PRESS A NUMBER KEY, TO CHOOSE'), 4);

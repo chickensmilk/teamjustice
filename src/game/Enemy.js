@@ -169,6 +169,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     this.shield.setPosition(this.x, this.y - c.cy).setVisible(this.aura && !this.dead).setScale(c.ring + Math.sin(this.t * 8) * 0.08);
     if (!this.fight || this.dead || sc.paused) { if (hop) b.setVelocityX(0); else b.setVelocity(0, 0); return; }
     if (this.safeT > 0) { this.safeT -= dt; this.setAlpha(Math.floor(this.safeT * 16) % 2 ? 0.4 : 1); if (this.safeT <= 0) this.setAlpha(1); }
+    if (this.kind === 'lala') { this.buzzT = (this.buzzT || 0) - dt; if (this.buzzT <= 0) { this.buzzT = 0.56; Chip.sfx('buzz'); } } // bzzz: her wings never stop
     const hero = sc.nearestHero(this.x, this.y);
     if (hero) this.setFlipX(hero.x < this.x);
     if (this.dizzy > 0) { // shield is down: stuck on the floor and can be hit

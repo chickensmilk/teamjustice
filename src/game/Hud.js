@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { G } from '../state.js';
 import { HEROES } from '../gfx/heroes.js';
 import { label, W, H } from './ui.js';
+import { Touch } from './touch.js';
 
 export class Hud {
   constructor(scene) {
@@ -26,7 +27,7 @@ export class Hud {
   buildBar() {
     const sc = this.scene, y = G.players === 2 ? 31 : 20;
     this.bar.forEach((o) => o.destroy());
-    this.bar = G.heroes.length > 2 ? G.heroes.map((id, i) => {
+    this.bar = G.heroes.length > 2 && !sc.L.noBar ? G.heroes.map((id, i) => {
       const o = sc.add.image(12 + i * 14, y, 'hero_' + id, 0).setOrigin(0.5, 0).setScale(0.5).setScrollFactor(0).setDepth(900);
       o.heroId = id;
       // a finger is bigger than the picture: the tap area is the whole slot, and a bit taller
@@ -47,6 +48,7 @@ export class Hud {
     this.gemText.setText(String(G.gems));
     this.keyIcon.setVisible(!!G.flags.key && !G.flags.door);
     const heroes = this.scene.heroes || [];
+    Touch.setLabels(heroes[0] && heroes[0].heroId === 'polly' ? { power: 'MORPH' } : {});
     this.names.forEach((n, i) => {
       const h = heroes[i];
       if (!h) return n.setText('');

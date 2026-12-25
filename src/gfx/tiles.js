@@ -336,6 +336,13 @@ export const BG = {
       for (let i = 0; i < 6; i++) { const x = 6 + Math.floor(r() * (w - 12)), y = 6 + Math.floor(r() * (h - 12)); c.fillStyle = '#bfe0ff'; c.fillRect(x - 2, y, 5, 1); c.fillRect(x, y - 2, 1, 5); c.fillStyle = '#ffffff'; c.fillRect(x, y, 1, 1); }
     } },
   ] },
+  // inside the heroes' star cruiser: one long window wall looking out at space
+  tjship: { sky: ['#03040e', '#04061a', '#050824', '#06092c', '#050824', '#04061a'], layers: [
+    { f: 0.02, draw: (c, w, h) => stars(c, w, h, 130, 211) },
+    { f: 0.5, draw: (c, w, h) => { // window frames
+      for (let x = 0; x < w; x += 96) { c.fillStyle = '#23272f'; c.fillRect(x, 0, 7, h); c.fillStyle = '#4a515e'; c.fillRect(x, 0, 1, h); c.fillStyle = '#3f7f8a'; c.fillRect(x + 3, 0, 1, h); }
+    } },
+  ] },
   forest: { sky: ['#6fe0cc', '#84ead6', '#9af2de', '#b0f6e6', '#c8faee', '#defcf4'], layers: [
     { f: 0.12, draw: (c, w, h) => { // far giant mushrooms and round trees
       ridge(c, w, h, 160, 7, '#86dcc8', 71, 2);

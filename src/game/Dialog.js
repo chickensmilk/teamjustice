@@ -21,7 +21,7 @@ const CAST = {
   reporter: { name: 'GALAXY NEWS', color: '#ffe98a', tex: 'reporter', scale: 1 },
   mayor: { name: 'THE MAYOR', color: '#ffe98a', tex: 'villager', scale: 1, frame: 0 },
   villager: { name: 'VILLAGER', color: '#c4ecff', tex: 'villager', scale: 1, frame: 1 },
-  beta: { name: 'THE BETA MONSTER', color: '#ff8af0', tex: 'voidling0', scale: 2 },
+  beta: { name: 'THE BETA MONSTER', color: '#ff8af0', tex: 'betamonster', scale: 0.42, frame: 1 },
   everyone: { name: 'TEAM JUSTICE', color: '#ffd23f', tex: 'emblem', scale: 2 },
 };
 

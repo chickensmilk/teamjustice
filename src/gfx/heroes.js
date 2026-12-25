@@ -9,9 +9,9 @@ const RAINBOW = ['#ff4d4d', '#ff9a2e', '#ffe14d', '#4fd35a', '#3f8cff', '#a05cff
 export const HEROES = {
   inferno: { name: 'INFERNO', power: 'fire', powerName: 'FIRE', main: '#ff8a1c', shade: '#d9541a', light: '#ffc04d', dark: '#5a1d0a', emblem: '#ffe14d' },
   water: { name: 'WATER GIRL', power: 'water', powerName: 'WATER', main: '#2f7bff', shade: '#1f4fc4', light: '#7fd4ff', dark: '#0d1f5c', emblem: '#c8f4ff', speckle: '#58c8ff' },
-  electro: { name: 'ELECTRO', power: 'bolt', powerName: 'LIGHTNING', main: '#bfe9ff', shade: '#7fb4e6', light: '#ffffff', dark: '#1d2f5c', emblem: '#ffe84a', visor: ['#16306e', '#2b56b0'] },
-  plant: { name: 'PLANT WOMAN', power: 'plant', powerName: 'PLANTS', main: '#3fcf4a', shade: '#1f9a37', light: '#9af07a', dark: '#0e4a1c', emblem: '#ff7ab8', visor: ['#145a22', '#1f7a30'] },
-  polly: { name: 'POLLY', power: 'animal', powerName: 'ANIMALS', main: '#ff4d4d', shade: '#c22f3f', light: '#ff9a9a', dark: '#4a1020', emblem: '#ffffff', stripes: true },
+  electro: { name: 'ELECTRO', power: 'bolt', powerName: 'LIGHTNING', main: '#bfe9ff', shade: '#7fb4e6', light: '#ffffff', dark: '#1d2f5c', emblem: '#2f8cff' },
+  plant: { name: 'PLANT WOMAN', power: 'plant', powerName: 'PLANTS', main: '#3fcf4a', shade: '#1f9a37', light: '#9af07a', dark: '#0e4a1c', emblem: '#ff7ab8' },
+  polly: { name: 'POLLY', power: 'animal', powerName: 'MORPH', main: '#ff4d4d', shade: '#c22f3f', light: '#ff9a9a', dark: '#4a1020', emblem: '#ffffff', stripes: true },
   gust: { name: 'GUST', power: 'wind', powerName: 'WIND', main: '#8a3fe0', shade: '#5f24a8', light: '#c08cff', dark: '#2a0d52', emblem: '#e8dcff', mask: '#e02a2a' },
   icy: { name: 'ICY', power: 'ice', powerName: 'ICE', main: '#a8e4ff', shade: '#6fb8e6', light: '#ffffff', dark: '#1f4a70', emblem: '#ffffff' },
   shine: { name: 'SHINE', power: 'light', powerName: 'LIGHT', main: '#ffe94d', shade: '#e6b422', light: '#fffbd0', dark: '#6a4a00', emblem: '#ffffff' },
@@ -53,9 +53,9 @@ function topper(p, id, def, b, t, pose) {
       break;
     }
     case 'electro': {
-      const c = '#ffe84a';
+      const c = '#2f8cff'; // blue lightning
       p.line(14, 0 + y, 11, 3 + y, c); p.line(11, 3 + y, 14, 3 + y, c); p.line(14, 3 + y, 12, 6 + y, c);
-      p.line(15, 0 + y, 12, 3 + y, '#fff9c0');
+      p.line(15, 0 + y, 12, 3 + y, '#bfe4ff');
       if (t) { p.set(8, 3 + y, c); p.set(17, 2 + y, c); }
       break;
     }
@@ -67,10 +67,9 @@ function topper(p, id, def, b, t, pose) {
       break;
     }
     case 'polly': {
-      // animal ears and a tail: she can turn into animals
-      p.poly([[7, 6 + y], [7, 2 + y], [10, 6 + y]], '#ff9a2e'); p.poly([[14, 6 + y], [17, 2 + y], [17, 6 + y]], '#3f8cff');
-      p.set(8, 5 + y, '#ffe14d'); p.set(16, 5 + y, '#ffe14d');
-      p.rect(3, 21 + b - t, 3, 2, '#a05cff'); p.rect(2, 19 + b - t, 2, 2, '#3f8cff'); p.set(2, 18 + b - t, '#4fd35a');
+      // no ears: just rainbow all over, with a little sparkle that twinkles above her
+      const sx = t ? 15 : 9;
+      p.rect(sx - 1, 3 + y, 3, 1, '#ffffff'); p.rect(sx, 2 + y, 1, 3, '#ffffff');
       break;
     }
     case 'gust': {
@@ -138,13 +137,13 @@ function drawHero(id, def, pose) {
   p.rect(8, 7 + b, 4, 1, L); p.rect(7, 8 + b, 1, 3, L);
   p.rect(7, 15 + b, 10, 1, S); p.rect(17, 7 + b, 1, 8, S);
   if (def.speckle) [[9, 8], [13, 7], [15, 9], [8, 12], [16, 13], [12, 9]].forEach(([x, y]) => p.set(x, y + b, def.speckle));
-  if (def.stripes) { p.rect(6, 7 + b, 12, 1, RAINBOW[1]); p.rect(7, 6 + b, 10, 1, RAINBOW[2]); }
+  if (def.stripes) { // rainbow from the top of the head down
+    for (let i = 0; i < 10; i++) p.rect(6, 6 + b + i, 12, 1, RAINBOW[Math.floor(i * 0.6)]);
+    [[6, 6], [17, 6], [6, 15], [17, 15]].forEach(([x, y]) => p.set(x, y + b, null));
+  }
 
   // face (looking right)
-  if (def.visor) {
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 11; x++) p.set(7 + x, 8 + b + y, def.visor[(x + y) % 2]);
-    p.set(15, 9 + b, '#ffffff'); p.set(16, 9 + b, '#ffffff');
-  } else if (def.mask) {
+  if (def.mask) {
     p.rect(6, 9 + b, 12, 3, def.mask);
     p.rect(11, 10 + b, 2, 1, '#ffffff'); p.rect(15, 10 + b, 2, 1, '#ffffff');
   } else if (pose.hurt) {

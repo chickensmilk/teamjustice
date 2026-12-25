@@ -105,6 +105,20 @@ export const SONGS = {
     drum: rep('k-----h-s-----h-', 8),
     mix: { lead: { w: 0.5, pluck: 1, vol: 0.3 }, harm: { w: 0.25, pluck: 1, vol: 0.13 }, bass: { gate: 1, vol: 0.38 }, drum: { vol: 0.25 } },
   },
+  // Magic Mountain: twinkling bells climbing in A minor, with a spooky raised note (G sharp) and long echoes. 8 bars.
+  magicmt: {
+    bpm: 96,
+    echo: 0.45,
+    lead: `A5:2 C6 E6 A6:4 G#6:2 E6 C6 | F6:2 A6 C7:4 B6:2 A6 F6:4 | E6:2 G6 B6 E7:4 D7:2 B6 G6 | G#6:6 B6:2 E6:4 -:4 |
+           A5:2 C6 E6 A6:4 G#6:2 E6 C6 | D6:2 F6 A6 D7:4 C7:2 A6 F6 | E6:4 B6:2 G#6 E6:4 D6:2 B5 | A5:8 -:4 E6:2 A6`,
+    harm: prog(2, {
+      Am: 'A3 E4 A4 C5 E5 C5 A4 E4', F: 'F3 C4 F4 A4 C5 A4 F4 C4', Em: 'E3 B3 E4 G4 B4 G4 E4 B3',
+      E: 'E3 B3 E4 G#4 B4 G#4 E4 B3', Dm: 'D4 A4 D5 F5 A5 F5 D5 A4',
+    }, 'Am F Em E Am Dm E Am'),
+    bass: 'A2:16 | F2:16 | E2:16 | E2:8 B2:8 | A2:16 | D3:16 | E2:16 | A2:12 E3:4',
+    drum: rep('k-------h---h---', 8),
+    mix: { lead: { w: 'triangle', pluck: 1, vol: 0.46 }, harm: { w: 0.125, pluck: 1, vol: 0.1 }, bass: { gate: 1, vol: 0.34 }, drum: { vol: 0.16 } },
+  },
   // Dark and tense, A minor with a tritone bass ostinato.
   mischief: {
     bpm: 120,
@@ -508,6 +522,17 @@ const SFX = {
     tone(o, 'sine', 640, t, 0.31, 0.32, { to: 430, a: 0.06 });
     tone(o, 'sine', 430, t + 0.28, 0.62, 0.34, { to: 790, a: 0.03 });
     tone(o, 'sine', 860, t + 0.28, 0.62, 0.06, { to: 1580, a: 0.1 });
+  },
+  buzz: (t, o) => { // La La's wings: a rough hum that wobbles, ~0.5 s
+    for (let i = 0; i < 12; i++) tone(o, 'sawtooth', i % 2 ? 168 : 150, t + i * 0.042, 0.046, 0.13);
+    noise(o, t, 0.5, 0.07, 'bandpass', 900, { q: 3, a: 0.05 });
+  },
+  bam: (t, o) => { // three heavy warning thumps
+    for (let i = 0; i < 3; i++) { tone(o, 'sine', 170, t + i * 0.24, 0.2, 0.6, { to: 50, pluck: 1 }); noise(o, t + i * 0.24, 0.08, 0.3, 'lowpass', 900); tone(o, 0.5, 660, t + i * 0.24, 0.08, 0.12); }
+  },
+  growl: (t, o) => { // the monster talking: a low rumble that dips and rises, ~0.9 s
+    tone(o, 'sawtooth', 96, t, 0.45, 0.3, { to: 62, a: 0.05 }); tone(o, 'sawtooth', 62, t + 0.42, 0.45, 0.3, { to: 88 });
+    tone(o, 'sine', 48, t, 0.9, 0.4, { to: 40 }); noise(o, t, 0.9, 0.12, 'lowpass', 500, { a: 0.1 });
   },
   grow: (t, o) => { // bubbles that each slide upward, climbing a scale, then a little pop, ~0.57 s
     [330, 392, 440, 523, 587, 659, 784].forEach((f, i) => tone(o, 'sine', f, t + i * 0.065, 0.06, 0.32, { to: f * 1.6 }));
