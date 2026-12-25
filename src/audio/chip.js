@@ -143,6 +143,124 @@ export const SONGS = {
     drum: rep('k---h---h---h-h-', 8),
     mix: { lead: { w: 0.5, pluck: 1, vol: 0.2 }, harm: { w: 0.5, gate: 1, vol: 0.12, a: 0.06 }, bass: { gate: 1, vol: 0.36 }, drum: { vol: 0.15 } },
   },
+  // Inside the alien spaceship: sneaky C minor, thin electronic lead, steady pulsing bass, 16 bars.
+  ship: {
+    bpm: 126,
+    lead: `G5:3 Eb5:3 C5:2 -:2 D5:1 Eb5:1 D5:2 B4:2 | C5:6 -:2 G4:1 C5:1 Eb5:1 G5:1 -:4 | Ab5:3 Eb5:3 C5:2 -:2 Eb5:1 F5:1 Eb5:2 C5:2 | D5:6 -:2 B4:1 D5:1 G5:1 B5:1 -:2 G5:2 |
+           C6:3 G5:3 Eb5:2 -:2 F5:1 G5:1 Ab5:2 G5:2 | Bb5:4 G5:2 Eb5:2 -:2 G5:2 Bb5:2 Eb6:2 | C6:3 Ab5:3 F5:2 -:2 Ab5:1 G5:1 F5:2 Eb5:2 | D5:4 -:2 D5:1 D5:1 F5:2 D5:2 B4:4 |
+           F5:2 -:1 F5:1 Ab5:2 C6:2 -:2 Bb5:2 Ab5:2 F5:2 | G5:2 -:1 G5:1 Eb5:2 C5:2 -:2 D5:2 Eb5:2 G5:2 | Ab5:2 -:1 Ab5:1 C6:2 Eb6:2 -:2 D6:2 C6:2 Ab5:2 | Bb5:2 -:1 Bb5:1 D6:2 F6:4 D6:2 Bb5:4 |
+           C6:1 -:1 G5:1 -:1 Eb5:1 -:1 C5:1 -:1 Eb5:2 G5:2 C6:4 | C6:1 -:1 Ab5:1 -:1 Eb5:1 -:1 C5:1 -:1 Eb5:2 Ab5:2 C6:4 | Ab5:2 G5:2 F5:2 Eb5:2 F5:2 Ab5:2 C6:4 | B5:4 G5:2 D5:2 -:2 G4:1 B4:1 D5:1 G5:1 -:2`,
+    harm: prog(1, {
+      Cm: 'C4 - Eb4 G4 - Eb4 C5 -', Ab: 'C4 - Eb4 Ab4 - Eb4 C5 -', G: 'B3 - D4 G4 - D4 B4 -',
+      Eb: 'Bb3 - Eb4 G4 - Eb4 Bb4 -', Fm: 'C4 - F4 Ab4 - F4 C5 -', Bb: 'Bb3 - D4 F4 - D4 Bb4 -',
+    }, 'Cm Cm Ab G Cm Eb Fm G Fm Cm Ab Bb Cm Ab Fm G'),
+    bass: prog(2, {
+      Cm: 'C3 C3 C3 C3 C3 C3 Eb3 C3', Ab: 'Ab2 Ab2 Ab2 Ab2 Ab2 Ab2 C3 Ab2', G: 'G2 G2 G2 G2 G2 G2 B2 G2',
+      Eb: 'Eb3 Eb3 Eb3 Eb3 Eb3 Eb3 Bb2 Eb3', Fm: 'F2 F2 F2 F2 F2 F2 Ab2 F2', Bb: 'Bb2 Bb2 Bb2 Bb2 Bb2 Bb2 D3 Bb2',
+    }, 'Cm Cm Ab G Cm Eb Fm G Fm Cm Ab Bb Cm Ab Fm G'),
+    drum: rep(rep('k-h-s-hhkkh-s-h-', 3) + 'k-h-s-hhk-s-s-ho', 4),
+    mix: { lead: { w: 0.125, gate: 0.7, vol: 0.34 }, harm: { w: 0.25, gate: 0.35, vol: 0.14 }, bass: { gate: 0.55, vol: 0.5 }, drum: { vol: 0.4 } },
+  },
+  // Magical forest planet: gentle and curious, G major with a lydian A chord, plucky lead, light echo, 16 bars.
+  forest: {
+    bpm: 104,
+    echo: 0.25,
+    lead: `D5:2 G5:2 B5:4 A5:2 G5:2 D5:4 | E5:2 A5:2 C#6:4 B5:2 A5:2 E5:4 | G5:2 B5:2 E6:3 D6:1 B5:2 G5:2 E5:4 | E5:2 G5:2 C6:2 E6:2 D6:4 -:4 |
+           B5:3 A5:1 G5:2 D5:2 G5:2 B5:2 D6:4 | C#6:3 B5:1 A5:2 E5:2 A5:2 C#6:2 E6:4 | E6:2 C6:2 G5:2 C6:2 E6:2 G6:2 E6:4 | F#6:4 D6:2 A5:2 D6:4 -:4 |
+           E5:1 G5:1 B5:2 -:2 E5:1 G5:1 B5:2 E6:2 B5:4 | D5:1 F#5:1 B5:2 -:2 D5:1 F#5:1 B5:2 D6:2 B5:4 | C5:1 E5:1 G5:2 -:2 C5:1 E5:1 G5:2 C6:2 G5:4 | B5:2 D6:2 G6:4 D6:2 B5:2 G5:4 |
+           G5:2 E5:2 B5:4 G5:2 E5:2 B4:4 | A5:2 E5:2 C#6:4 E6:2 C#6:2 A5:4 | G5:2 C6:2 E6:2 G6:2 E6:2 C6:2 G5:2 E5:2 | F#5:2 A5:2 D6:6 -:2 A5:2 D5:2`,
+    harm: prog(2, {
+      G: 'G4 - B4 D5 - B4 - D5', A: 'A4 - C#5 E5 - C#5 - E5', Em: 'G4 - B4 E5 - B4 - E5',
+      C: 'G4 - C5 E5 - C5 - E5', D: 'F#4 - A4 D5 - A4 - D5', Bm: 'F#4 - B4 D5 - B4 - D5',
+    }, 'G A Em C G A C D Em Bm C G Em A C D'),
+    bass: prog(4, { G: 'G2 D3 G3 D3', A: 'A2 E3 A3 E3', Em: 'E2 B2 E3 B2', C: 'C3 G3 C3 G2', D: 'D3 A3 D3 A2', Bm: 'B2 F#3 B3 F#3' },
+      'G A Em C G A C D Em Bm C G Em A C D'),
+    drum: rep('k--h--h-s--h--hh', 16),
+    mix: { lead: { w: 0.25, pluck: 1, vol: 0.3 }, harm: { w: 0.5, pluck: 1, vol: 0.12 }, bass: { gate: 0.9, vol: 0.36 }, drum: { vol: 0.22 } },
+  },
+  // Tropical island: bright D major, 3+3+2 syncopation everywhere, steel-drum style harmony, 16 bars.
+  island: {
+    bpm: 132,
+    lead: `F#5:3 A5:3 D6:2 -:1 B5:2 A5:3 F#5:2 | G5:3 B5:3 D6:2 -:1 E6:2 D6:3 B5:2 | A5:3 F#5:3 D5:2 F#5:2 A5:1 D6:3 A5:2 | E5:3 A5:3 C#6:2 E6:4 -:2 A5:2 |
+           F#5:3 A5:3 D6:2 -:1 F#6:2 E6:3 D6:2 | B5:3 D6:3 G6:2 -:1 F#6:2 E6:3 D6:2 | C#6:3 E6:3 C#6:2 A5:3 B5:3 C#6:2 | D6:6 -:2 A5:1 -:1 A5:1 D6:1 -:4 |
+           B5:2 -:1 B5:2 D6:3 F#6:3 D6:3 B5:2 | B5:2 -:1 B5:2 D6:3 G6:3 D6:3 B5:2 | A5:2 -:1 A5:2 D6:3 F#6:3 D6:3 A5:2 | C#6:3 B5:3 A5:2 E5:3 A5:3 C#6:2 |
+           D6:3 B5:3 G5:2 B5:3 D6:3 G6:2 | E6:3 C#6:3 A5:2 C#6:3 E6:3 A6:2 | F#6:3 D6:3 A5:2 D6:2 F#6:1 A6:3 F#6:2 | D6:4 -:2 A5:2 D6:2 -:2 D5:1 F#5:1 A5:2`,
+    harm: prog(1, {
+      D: '- - F#4 A4 - F#4 - A4 - - F#4 A4 - D5 A4 -', G: '- - G4 B4 - G4 - B4 - - G4 B4 - D5 B4 -',
+      A: '- - E4 A4 - E4 - A4 - - E4 A4 - C#5 A4 -', Bm: '- - F#4 B4 - F#4 - B4 - - F#4 B4 - D5 B4 -',
+    }, 'D G D A D G A D Bm G D A G A D D'),
+    bass: 'D3/A2 G2/D3 D3/A2 A2/E3 D3/A2 G2/D3 A2/E3 D3/A2 B2/F#3 G2/D3 D3/A2 A2/E3 G2/D3 A2/E3 D3/A2 D3/A2'.split(' ')
+      .map((c) => c.split('/')).map(([a, b]) => `${a}:3 ${a}:3 ${b}:2 ${a}:3 ${b}:3 ${a}:2`).join(' | '),
+    drum: rep(rep('k--hs-hk-hk-s-h-', 3) + 'k--hs-hks-s-sshh', 4),
+    mix: { lead: { w: 0.5, gate: 0.7, vol: 0.3 }, harm: { w: 0.25, pluck: 1, vol: 0.15 }, bass: { gate: 0.75 }, drum: { vol: 0.4 } },
+  },
+  // Deep forest at night: calm but spooky E minor with an eerie F chord, slow drifting arpeggios, echo, 16 bars.
+  night: {
+    bpm: 92,
+    echo: 0.4,
+    lead: `B5:8 G5:4 E5:4 | F#5:6 G5:2 E5:8 | C6:8 B5:4 G5:4 | F#5:6 D#5:2 B4:4 -:4 |
+           E5:4 G5:4 B5:6 A5:2 | G5:4 B5:4 D6:8 | C6:6 A5:2 F5:4 A5:4 | B5:8 -:2 F#5:2 A5:2 F#5:2 |
+           E5:2 A5:2 C6:4 B5:2 A5:2 E5:4 | E5:2 G5:2 B5:4 A5:2 G5:2 E5:4 | E5:2 G5:2 C6:4 D6:2 C6:2 G5:4 | F#5:4 B5:4 D#6:6 -:2 |
+           E6:6 C6:2 A5:8 | B5:6 G5:2 E5:8 | F5:4 A5:4 C6:4 F6:4 | D#6:6 B5:2 F#5:4 -:4`,
+    harm: prog(2, {
+      Em: 'E3 B3 E4 G4 B4 G4', C: 'C3 G3 C4 E4 G4 E4', B: 'B2 F#3 B3 D#4 F#4 D#4',
+      G: 'G3 D4 G4 B4 D5 B4', F: 'F3 C4 F4 A4 C5 A4', Am: 'A2 E3 A3 C4 E4 C4',
+    }, 'Em Em C B Em G F B Am Em C B Am Em F B'),
+    bass: 'E2/B2 E2/B2 C3/G3 B2/F#3 E2/B2 G2/D3 F2/C3 B2/F#3 A2/E3 E2/B2 C3/G3 B2/F#3 A2/E3 E2/B2 F2/C3 B2/F#3'.split(' ')
+      .map((c) => c.split('/')).map(([a, b]) => `${a}:10 ${b}:6`).join(' | '),
+    drum: rep('k--k--------h---', 16),
+    mix: { lead: { w: 'triangle', vol: 0.4, gate: 1, a: 0.05 }, harm: { w: 0.25, pluck: 1, vol: 0.13 }, bass: { gate: 1, vol: 0.36 }, drum: { vol: 0.2 } },
+  },
+  // The final space battle: fast heroic D minor that lifts into F major, soaring lead, driving octave bass, 16 bars.
+  space: {
+    bpm: 164,
+    lead: `A5:4 D6:4 F6:3 E6:1 D6:2 A5:2 | Bb5:4 D6:4 F6:3 G6:1 F6:2 D6:2 | C6:4 E6:4 G6:3 F6:1 E6:2 C6:2 | D6:8 -:2 A5:2 D6:2 F6:2 |
+           A6:4 F6:2 D6:2 A5:2 D6:2 F6:2 A6:2 | Bb6:4 F6:2 D6:2 Bb5:2 D6:2 F6:2 Bb6:2 | G6:3 E6:3 C6:2 E6:3 G6:3 C6:2 | C#6:2 E6:2 A6:4 -:2 E6:1 E6:1 E6:2 A6:2 |
+           F6:6 C6:2 A5:2 C6:2 F6:2 A6:2 | G6:6 E6:2 C6:2 E6:2 G6:4 | F6:3 E6:3 D6:2 A5:2 D6:2 F6:4 | D6:3 C6:3 Bb5:2 F5:2 Bb5:2 D6:4 |
+           C6:2 F6:2 A6:6 G6:2 F6:2 C6:2 | C6:2 E6:2 G6:6 F6:2 E6:2 C6:2 | D6:2 F6:2 Bb6:4 A6:2 G6:2 F6:2 D6:2 | E6:2 -:1 E6:1 C#6:2 E6:2 A6:4 -:2 A5:1 C#6:1`,
+    harm: prog(1, {
+      Dm: 'D4 F4 A4 D5 F5 D5 A4 F4', Bb: 'D4 F4 Bb4 D5 F5 D5 Bb4 F4', C: 'E4 G4 C5 E5 G5 E5 C5 G4',
+      A: 'C#4 E4 A4 C#5 E5 C#5 A4 E4', F: 'F4 A4 C5 F5 A5 F5 C5 A4',
+    }, 'Dm Bb C Dm Dm Bb C A F C Dm Bb F C Bb A'),
+    bass: 'D2/D3 Bb2/Bb3 C3/G3 D2/D3 D2/D3 Bb2/Bb3 C3/G3 A2/A3 F2/F3 C3/G3 D2/D3 Bb2/Bb3 F2/F3 C3/G3 Bb2/Bb3 A2/A3'.split(' ')
+      .map((c) => c.split('/')).map(([a, b]) => `${a}:2 ${a}:1 ${a}:1 ${b}:2 ${a}:2 ${a}:2 ${a}:1 ${a}:1 ${b}:2 ${a}:2`).join(' | '),
+    drum: rep('c-hhs-hhkkhhs-hh' + rep('k-hhs-hhkkhhs-hh', 2) + 'k-s-k-s-ksksssss', 4),
+    mix: { lead: { vol: 0.32, gate: 0.9 }, harm: { vol: 0.14, gate: 0.7 }, bass: { vol: 0.5, gate: 0.8 }, drum: { vol: 0.65 } },
+  },
+  // Breaking news: urgent staccato G minor over a ticking one-note pulse, 8 bars.
+  news: {
+    bpm: 140,
+    lead: `G5:1 -:1 G5:1 G5:1 Bb5:2 D6:2 -:2 D6:1 -:1 Bb5:2 G5:2 | A5:1 -:1 A5:1 A5:1 Bb5:2 G5:2 -:2 D5:2 G5:2 -:2 |
+           G5:1 -:1 G5:1 G5:1 Bb5:2 Eb6:2 -:2 Eb6:1 -:1 Bb5:2 G5:2 | A5:1 -:1 A5:1 A5:1 C6:2 F6:2 -:2 C6:2 A5:2 -:2 |
+           Bb5:1 -:1 Bb5:1 Bb5:1 D6:2 G6:2 -:2 G6:1 -:1 D6:2 Bb5:2 | A5:2 Bb5:2 D6:2 Bb5:2 A5:2 G5:2 D5:2 -:2 |
+           Eb6:1 -:1 Eb6:1 Eb6:1 D6:2 Bb5:2 -:2 G5:2 Bb5:2 Eb6:2 | D6:2 -:2 F#5:1 A5:1 D6:2 -:2 D6:1 D6:1 D6:2 -:2`,
+    harm: prog(1, {
+      Gm: 'D5 D5 - D5 D5 - D5 Bb4', Eb: 'Eb5 Eb5 - Eb5 Eb5 - Eb5 Bb4', F: 'F5 F5 - F5 F5 - F5 C5', D: 'D5 D5 - D5 D5 - D5 A4',
+    }, 'Gm Gm Eb F Gm Gm Eb D'),
+    bass: prog(2, {
+      Gm: 'G2 - G2 G2 - G2 G2 D3', Eb: 'Eb3 - Eb3 Eb3 - Eb3 Eb3 Bb2', F: 'F2 - F2 F2 - F2 F2 C3', D: 'D3 - D3 D3 - D3 F#2 A2',
+    }, 'Gm Gm Eb F Gm Gm Eb D'),
+    drum: rep('khhhs-hhkhhhs-hk', 7) + 'khhhs-hhk-s-s-ss',
+    mix: { lead: { w: 0.5, gate: 0.5, vol: 0.3 }, harm: { w: 0.125, gate: 0.4, vol: 0.14 }, bass: { gate: 0.5, vol: 0.5 }, drum: { vol: 0.45 } },
+  },
+  // Happy ending + credits: warm, triumphant C major in the spirit of the title theme (new melody), 16 bars.
+  ending: {
+    bpm: 120,
+    lead: `E5:4 G5:2 C6:6 B5:2 A5:2 | G5:4 B5:2 E6:6 D6:2 B5:2 | A5:4 C6:2 F6:4 E6:2 D6:2 C6:2 | D6:6 B5:2 G5:4 -:2 G5:2 |
+           C6:3 D6:1 E6:4 G6:4 E6:2 C6:2 | A5:3 B5:1 C6:4 E6:4 C6:2 A5:2 | F5:2 A5:2 C6:2 F6:2 E6:2 D6:2 C6:2 A5:2 | B5:6 D6:2 G6:6 -:2 |
+           E6:4 C6:2 A5:2 C6:4 E6:4 | D6:4 B5:2 G5:2 B5:4 D6:4 | C6:4 A5:2 F5:2 A5:2 C6:2 F6:4 | E6:6 D6:2 C6:4 G5:4 |
+           F5:2 A5:2 D6:4 F6:2 E6:2 D6:4 | G5:2 B5:2 D6:4 G6:2 F6:2 D6:4 | G6:3 E6:1 C6:2 E6:2 G6:2 C7:6 | G6:2 E6:2 C6:2 G5:2 C6:4 -:4`,
+    harm: prog(2, {
+      C: 'C4 E4 G4 C5 E5 C5 G4 E4', Em: 'B3 E4 G4 B4 E5 B4 G4 E4', F: 'C4 F4 A4 C5 F5 C5 A4 F4',
+      G: 'B3 D4 G4 B4 D5 B4 G4 D4', Am: 'C4 E4 A4 C5 E5 C5 A4 E4', Dm: 'D4 F4 A4 D5 F5 D5 A4 F4',
+    }, 'C Em F G C Am F G Am Em F C Dm G C C'),
+    bass: prog(2, {
+      C: 'C3 C3 G3 C3 E3 E3 G3 G2', Em: 'E3 E3 B2 E3 G3 G3 B2 B2', F: 'F2 F2 C3 F2 A2 A2 C3 C3',
+      G: 'G2 G2 D3 G2 B2 B2 D3 D3', Am: 'A2 A2 E3 A2 C3 C3 E3 E3', Dm: 'D3 D3 A2 D3 F3 F3 A2 A2',
+    }, 'C Em F G C Am F G Am Em F C Dm G C C'),
+    drum: rep('c-h-s-hhk-k-s-h-' + rep('k-h-s-hhk-k-s-h-', 2) + 'k-h-s-hhk-s-sshh' + rep('k-h-s-hhk-k-s-h-', 3) + 'k-h-s-hhk-s-sshh', 2),
+    mix: { lead: { w: 0.5, vol: 0.3, gate: 0.92 }, harm: { w: 0.25, gate: 0.7, vol: 0.14 }, bass: { gate: 0.75 }, drum: { vol: 0.42 } },
+  },
   // ---- one-shot jingles
   clear: { // ~4.0 s
     bpm: 150,
@@ -336,6 +454,64 @@ const SFX = {
     const up = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];
     seq(o, t, 0.25, up, 0.1, 0.3, 0.2, { pluck: 1 });
     seq(o, t + 0.05, 'sine', up.map((f) => f * 2), 0.1, 0.25, 0.1, { pluck: 1 });
+  },
+  bolt: (t, o) => { // jagged crackle then a hard downward snap, ~0.22 s
+    noise(o, t, 0.05, 0.45, 'highpass', 6000);
+    seq(o, t, 0.125, [2600, 1400, 3200, 1100, 2400], 0.022, 0.03, 0.26, { to: 500 });
+    tone(o, 'sawtooth', 3000, t + 0.11, 0.11, 0.24, { to: 150 });
+  },
+  wind: (t, o) => { noise(o, t, 0.5, 0.45, 'bandpass', 450, { to: 2600, q: 1.5, a: 0.16 }); noise(o, t + 0.08, 0.4, 0.16, 'highpass', 3200, { a: 0.16 }); },
+  ice: (t, o) => { // glassy chimes over a frosty hiss, ~0.48 s
+    noise(o, t, 0.22, 0.14, 'highpass', 8000, { a: 0.02 });
+    seq(o, t, 'triangle', [2637, 3520, 3136, 4186], 0.045, 0.2, 0.3, { pluck: 1 });
+    tone(o, 'sine', 4699, t + 0.18, 0.3, 0.2, { pluck: 1 });
+  },
+  rock: (t, o) => { tone(o, 'sine', 160, t, 0.22, 0.7, { to: 38, pluck: 1 }); noise(o, t, 0.18, 0.5, 'lowpass', 700, { to: 150 }); noise(o, t, 0.03, 0.3, 'bandpass', 1200); },
+  seed: (t, o) => { tone(o, 'sine', 520, t, 0.06, 0.3, { to: 900 }); tone(o, 'triangle', 1100, t + 0.05, 0.08, 0.16, { pluck: 1 }); noise(o, t, 0.03, 0.1, 'lowpass', 1500); },
+  light: (t, o) => { // bright flutter of high bells with a white flash, ~0.42 s
+    noise(o, t, 0.3, 0.16, 'highpass', 7000, { a: 0.02 });
+    tone(o, 0.125, 1568, t, 0.12, 0.14, { to: 3136 });
+    seq(o, t, 'sine', [2093, 2637, 3136, 3951, 3136, 3951, 4186], 0.04, 0.18, 0.2, { pluck: 1 });
+  },
+  flap: (t, o) => { noise(o, t, 0.11, 0.4, 'bandpass', 900, { to: 300, q: 1, a: 0.02 }); tone(o, 'sine', 220, t, 0.08, 0.15, { to: 120 }); },
+  beam: (t, o) => { // tractor beam: a sine warbling up and down over a rising hum, ~1 s
+    tone(o, 'triangle', 190, t, 1, 0.22, { to: 260, a: 0.1 });
+    for (let i = 0; i < 10; i++) {
+      const up = i % 2 === 0;
+      tone(o, 'sine', up ? 380 : 540, t + i * 0.1, 0.1, 0.22, { to: up ? 540 : 380 });
+      tone(o, 0.125, up ? 760 : 1080, t + i * 0.1, 0.1, 0.05, { to: up ? 1080 : 760 });
+    }
+  },
+  alarm: (t, o) => seq(o, t, 0.5, [932, 698, 932, 698], 0.11, 0.1, 0.24),
+  laser: (t, o) => { tone(o, 0.25, 1700, t, 0.09, 0.26, { to: 320 }); noise(o, t, 0.025, 0.2, 'highpass', 4500); },
+  warp: (t, o) => { // portal swoosh: rising sine, noise sweep, falling sparkle tail, ~0.7 s
+    noise(o, t, 0.6, 0.25, 'bandpass', 300, { to: 4000, q: 2, a: 0.2 });
+    tone(o, 'sine', 180, t, 0.45, 0.28, { to: 1800, a: 0.05 });
+    tone(o, 0.125, 2400, t + 0.35, 0.35, 0.14, { to: 300 });
+    seq(o, t + 0.4, 'sine', [2093, 2794, 3520], 0.06, 0.18, 0.12, { pluck: 1 });
+  },
+  shield: (t, o) => { tone(o, 'sine', 300, t, 0.1, 0.35, { to: 620 }); tone(o, 'sine', 620, t + 0.1, 0.14, 0.3, { to: 440 }); tone(o, 0.5, 1240, t + 0.02, 0.2, 0.08, { pluck: 1 }); },
+  bigboom: (t, o) => { // huge blast, deep sub drop and 5 random rumbling aftershocks, ~1.2 s
+    noise(o, t, 1.2, 0.7, 'lowpass', 4000, { to: 80 });
+    noise(o, t, 0.12, 0.4, 'highpass', 2500);
+    tone(o, 'triangle', 220, t, 0.3, 0.4, { to: 40 });
+    tone(o, 'sine', 120, t, 0.9, 0.7, { to: 24 });
+    tone(o, 'sine', 70, t + 0.15, 1, 0.5, { to: 30, pluck: 1 });
+    for (let i = 0; i < 5; i++) noise(o, t + rnd(0.15, 0.8), rnd(0.12, 0.3), rnd(0.25, 0.45), 'lowpass', rnd(300, 900));
+  },
+  powerup: (t, o) => { // quick G major run up to a ringing top note, ~0.58 s
+    seq(o, t, 0.5, [392, 494, 587, 784, 988, 1175], 0.05, 0.08, 0.22);
+    tone(o, 0.5, 1568, t + 0.3, 0.28, 0.24, { pluck: 1 });
+    tone(o, 0.125, 3136, t + 0.3, 0.28, 0.1, { pluck: 1 });
+  },
+  howl: (t, o) => { // sine falls, then climbs into a long rising call, ~0.9 s
+    tone(o, 'sine', 640, t, 0.31, 0.32, { to: 430, a: 0.06 });
+    tone(o, 'sine', 430, t + 0.28, 0.62, 0.34, { to: 790, a: 0.03 });
+    tone(o, 'sine', 860, t + 0.28, 0.62, 0.06, { to: 1580, a: 0.1 });
+  },
+  grow: (t, o) => { // bubbles that each slide upward, climbing a scale, then a little pop, ~0.57 s
+    [330, 392, 440, 523, 587, 659, 784].forEach((f, i) => tone(o, 'sine', f, t + i * 0.065, 0.06, 0.32, { to: f * 1.6 }));
+    tone(o, 'triangle', 1175, t + 0.45, 0.12, 0.25, { pluck: 1 });
   },
 };
 export const SFX_NAMES = Object.keys(SFX);
@@ -547,6 +723,13 @@ export const Chip = {
         safe(startWanted); // resume the paused song, or start whatever play() asked for meanwhile
       }
     }, song.len * song.stepDur * 1000 + 150);
+  },
+  /** Forget the jingle that is playing: its onDone never fires (the scene that asked for it has gone). */
+  cancelJingle() {
+    if (!jing) return;
+    clearTimeout(jing.timer);
+    const j = jing; jing = null;
+    safe(() => { fadeOut(j.p); startWanted(); });
   },
   /** Fire a one-shot sound effect. Unknown names are ignored. */
   sfx(name) {

@@ -1,7 +1,7 @@
 // On-screen buttons for phones and tablets. They sit on top of the game as ordinary page elements,
 // so several fingers can press different buttons at once.
 import { Chip } from '../audio/chip.js';
-import { G } from '../state.js';
+import { G, saveMuted } from '../state.js';
 
 export const Touch = {
   enabled: false, left: false, right: false, jump: false,
@@ -9,7 +9,7 @@ export const Touch = {
   /** True once for each tap of a button. */
   just(name) { if (this.pressed[name]) { this.pressed[name] = 0; return true; } return false; },
   clear() { for (const k of Object.keys(this.pressed)) this.pressed[k] = 0; },
-  setGo() {}, setDim() {}, playing: false,
+  setGo() {}, setDim() {}, setLabels() {}, playing: false, power: false,
   setPlay(on) { this.playing = on; },
 };
 
@@ -59,12 +59,15 @@ function build() {
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, () => { el.classList.remove('on'); if (hold) Touch[name] = false; }));
     return el;
   };
-  button('t-jump', 'jump', true); button('t-power', 'power'); button('t-swap', 'swap');
+  const els = { jump: button('t-jump', 'jump', true), power: button('t-power', 'power', true), swap: button('t-swap', 'swap') };
+  const words = { jump: 'JUMP', power: 'POWER', swap: 'SWAP' };
+  // other screens (the spaceship) can rename the buttons; no argument puts the usual words back
+  Touch.setLabels = (o = {}) => { for (const n of Object.keys(els)) els[n].textContent = o[n] || words[n]; };
   const go = button('t-go', 'down');
 
   const mute = $('t-mute');
   const paintMute = () => { mute.textContent = Chip.muted ? 'SOUND OFF' : 'SOUND ON'; };
-  mute.addEventListener('pointerdown', (e) => { stop(e); G.muted = Chip.toggleMute(); paintMute(); });
+  mute.addEventListener('pointerdown', (e) => { stop(e); G.muted = Chip.toggleMute(); saveMuted(); paintMute(); });
   paintMute();
   const full = $('t-full'), doc = document.documentElement;
   if (!doc.requestFullscreen) full.style.display = 'none';
@@ -82,7 +85,13 @@ function build() {
   document.addEventListener('touchmove', stop, { passive: false });
 
   window.dispatchEvent(new Event('resize')); // the picture may need to move to make room
-  Touch.setPlay = (on) => { Touch.playing = on; root.classList.toggle('play', on); };
+  Touch.setPlay = (on) => {
+    Touch.playing = on; root.classList.toggle('play', on);
+    if (!on) { // hidden buttons can never be "still held"
+      Touch.left = Touch.right = Touch.jump = Touch.power = false; padId = null;
+      root.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
+    }
+  };
   Touch.setPlay(Touch.playing);
   Touch.setGo = (on) => { if (go.classList.contains('show') !== on) go.classList.toggle('show', on); };
   Touch.setDim = (on) => { if (root.classList.contains('dim') !== on) root.classList.toggle('dim', on); };

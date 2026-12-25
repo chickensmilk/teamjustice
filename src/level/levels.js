@@ -5,8 +5,9 @@ import { T } from '../gfx/tiles.js';
 import { G } from '../state.js';
 import { HELP } from '../game/input.js';
 import { Touch } from '../game/touch.js';
+import { stage2, stage3, stage4, stage5, ending } from './levels2.js';
 
-const keys = (name) => (Touch.enabled && G.players === 1 ? HELP.touch[name] : G.players === 2 ? `${HELP[2][0][name]} (P1) or ${HELP[2][1][name]} (P2)` : HELP[1][name]);
+export const keys = (name) => (Touch.enabled && G.players === 1 ? HELP.touch[name] : G.players === 2 ? `${HELP[2][0][name]} (P1) or ${HELP[2][1][name]} (P2)` : HELP[1][name]);
 
 // ---------------------------------------------------------------- PROLOGUE: the base and the village
 function home() {
@@ -139,7 +140,20 @@ function stage1() {
   b.rect(543, 0, 1, 9, T.DARK).ent('spikydoor', 543, 12, { h: 3 });
   b.rect(578, 0, 6, 12, T.DARK);
   b.plat(549, 9, 4).plat(567, 9, 4).plat(558, 6, 4);
-  b.ent('boss', 561, 9, { arena: [544, 578, 12] });
+  b.ent('boss', 561, 9, { kind: 'mischief', arena: [544, 578, 12],
+    intro: [
+      { who: 'mischief', text: 'Hello there.' },
+      { who: 'mischief', text: 'Looking for the Light Star, Team Justice? You will have to get past ME!' },
+      { who: 'water', text: 'Give it back, King Mischief!' },
+    ],
+    again: [{ who: 'mischief', text: 'Back again, Team Justice? You will NEVER get the Light Star!' }],
+    defeat: [{ who: 'mischief', text: 'Nooo! My magic shield! This is not over, Team Justice!' }],
+    prize: (sc, cx, floor) => {
+      const s = sc.pickups.create(cx, floor - 22, 'lightstar', 0);
+      s.kind = 'star'; s.setScale(2).setDepth(9).play('lightstar_glow').refreshBody();
+      sc.burst(cx, floor - 22, { tints: [0x9fd0ff, 0xffffff], n: 24, speed: 140, life: 800, grav: 0 });
+      sc.say2('THE LIGHT STAR!', 3);
+    } });
 
   b.zone(0, 64, { bg: 'village', music: 'village', title: 'THE VILLAGE' });
   b.zone(64, 198, { bg: 'canyon', music: 'canyon', title: 'CREATURE CANYON', sub: 'WELCOME TO' });
@@ -165,10 +179,10 @@ function return1() {
 // ---------------------------------------------------------------- The magic door world between stages
 const DOORS = [
   { kind: 'fire', stage: 'stage1', name: 'STAGE 1: THE KINGDOM', level: 'stage1' },
-  { kind: 'ice', stage: 'stage2', name: 'STAGE 2: THE ALIEN SHIP', needs: 'stage1' },
-  { kind: 'blue', stage: 'stage3', name: 'STAGE 3: THE FOREST PLANET', needs: 'stage2' },
-  { kind: 'vine', stage: 'stage4', name: 'STAGE 4: ISLAND OF LOST HEROES', needs: 'stage3' },
-  { kind: 'gold', stage: 'stage5', name: 'FINALE: THE BLACK HOLE BETA', needs: 'stage4' },
+  { kind: 'ice', stage: 'stage2', name: 'STAGE 2: THE ALIEN SHIP', needs: 'stage1', level: 'stage2' },
+  { kind: 'blue', stage: 'stage3', name: 'STAGE 3: THE FOREST PLANET', needs: 'stage2', level: 'stage3' },
+  { kind: 'vine', stage: 'stage4', name: 'STAGE 4: ISLAND OF LOST HEROES', needs: 'stage3', level: 'stage4' },
+  { kind: 'gold', stage: 'stage5', name: 'FINALE: THE BLACK HOLE BETA', needs: 'stage4', level: 'stage5' },
 ];
 function hub() {
   const b = new LevelBuilder(88, 22), g = 16;
@@ -186,4 +200,4 @@ function hub() {
   return { ...b.done() };
 }
 
-export const LEVELS = { home, mayor, stage1, return1, hub };
+export const LEVELS = { home, mayor, stage1, return1, hub, stage2, stage3, stage4, stage5, ending };

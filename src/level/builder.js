@@ -4,7 +4,7 @@ import { T, THEMES, SOLID } from '../gfx/tiles.js';
 
 const TOP_TO_FILL = {}, FILL_TO_TOP = {};
 for (const th of Object.values(THEMES)) if (th.top !== th.fill) { TOP_TO_FILL[th.top] = th.fill; }
-for (const k of ['grass', 'cheese', 'egrass', 'ice', 'dark', 'hub']) FILL_TO_TOP[THEMES[k].fill] = THEMES[k].top;
+for (const k of ['grass', 'cheese', 'egrass', 'ice', 'dark', 'hub', 'ship', 'moss', 'sand', 'jungle', 'night']) if (THEMES[k]) FILL_TO_TOP[THEMES[k].fill] = THEMES[k].top;
 
 export class LevelBuilder {
   constructor(w, h) {

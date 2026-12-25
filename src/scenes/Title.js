@@ -1,6 +1,6 @@
 // Title screen: the team emblem, the two first heroes, and the menu.
 import Phaser from 'phaser';
-import { G, newGame, loadGame, hasSave } from '../state.js';
+import { G, newGame, loadGame, hasSave, savedPlayers, saveMuted } from '../state.js';
 import { Chip } from '../audio/chip.js';
 import { label, W, H } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
@@ -19,36 +19,58 @@ export class Title extends Phaser.Scene {
     this.add.sprite(36, H - 44, 'dragon', 0).setOrigin(0.5, 1).play('dragon_fly');
     this.add.sprite(W - 34, H - 20, 'axolotl', 0).setOrigin(0.5, 1).setFlipX(true).play('axolotl_walk');
 
-    this.items = [];
-    if (hasSave()) this.items.push({ text: 'CONTINUE', go: () => { loadGame(); this.begin(true); } });
-    this.items.push({ text: '1 PLAYER', go: () => { newGame(1); this.begin(false); } });
-    if (!Touch.enabled) this.items.push({ text: '2 PLAYERS', go: () => { newGame(2); this.begin(false); } }); // two players need a keyboard
-    this.items.forEach((it, i) => { it.label = label(this, W / 2, 112 + i * 16, it.text, { ox: 0.5 }); });
-    this.sel = 0;
+    this.items = []; this.sel = 0; this.gap = Touch.enabled ? 26 : 18; // rows a finger can hit
+    this.heading = label(this, W / 2, 109, '', { ox: 0.5, color: '#9fe8ff', align: 'center' });
+    const saved = hasSave();
+    // starting over replaces the saved game, so ask first
+    const fresh = (n) => () => {
+      const go = () => { newGame(n); this.begin(false); };
+      if (!saved) return go();
+      this.menu('START OVER? YOUR SAVED GAME\nWILL BE REPLACED', [{ text: 'NO, KEEP MY GAME', go: () => this.root() }, { text: 'YES, START OVER', go }]);
+    };
+    const cont = (n) => () => { loadGame(); G.players = n; this.begin(true); };
+    this.root = () => {
+      const items = [];
+      // a friend can join (or leave) a saved game: two players need a keyboard
+      if (saved) items.push({ text: 'CONTINUE', go: Touch.enabled ? cont(1) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: cont(1) }, { text: '2 PLAYERS', go: cont(2) }, { text: 'GO BACK', go: () => this.root() }], savedPlayers() - 1) });
+      items.push({ text: saved ? (Touch.enabled ? 'NEW GAME' : 'NEW GAME: 1 PLAYER') : '1 PLAYER', go: fresh(1) });
+      if (!Touch.enabled) items.push({ text: saved ? 'NEW GAME: 2 PLAYERS' : '2 PLAYERS', go: fresh(2) });
+      this.menu('', items);
+    };
+    this.root();
     this.hint = label(this, W / 2, H - 12, Touch.enabled ? 'TAP A CHOICE TO START' : 'UP/DOWN: CHOOSE  SPACE: START  M: SOUND', { ox: 0.5, color: '#141424', stroke: null });
     const kb = this.input.keyboard;
     this.keys = kb.addKeys('UP,DOWN,W,S,SPACE,ENTER,X');
     this.muteKey = kb.addKey('M');
     this.input.on('pointerdown', (p) => {
-      const i = this.items.findIndex((it) => Math.abs(p.worldY - (it.label.y + 4)) < 8 && Math.abs(p.worldX - W / 2) < 90);
+      const i = this.items.findIndex((it) => Math.abs(p.worldY - (it.label.y + 4)) < this.gap / 2 && Math.abs(p.worldX - W / 2) < 120);
       if (i >= 0) { this.sel = i; this.choose(); }
     });
     this.cameras.main.fadeIn(300); Touch.setPlay(false);
     Chip.play('title');
     this.started = false;
     this.events.once('shutdown', () => kb.removeAllKeys(true));
+  }
+  /** Show a list of choices (with an optional question above it). */
+  menu(heading, items, sel = 0) {
+    this.items.forEach((it) => it.label.destroy());
+    this.heading.setText(heading);
+    const top = heading ? 135 : 112;
+    items.forEach((it, i) => { it.label = label(this, W / 2, top + i * this.gap, it.text, { ox: 0.5 }); });
+    this.items = items; this.sel = Math.max(0, Math.min(items.length - 1, sel));
     this.paint();
   }
   paint() { this.items.forEach((it, i) => it.label.setText((i === this.sel ? '> ' : '  ') + it.text + (i === this.sel ? ' <' : '  ')).setColor(i === this.sel ? '#ffe14d' : '#ffffff')); }
-  choose() { if (this.started) return; this.started = true; Chip.unlock(); Chip.sfx('select'); this.items[this.sel].go(); }
+  choose() { if (this.started) return; Chip.unlock(); Chip.sfx('select'); this.items[this.sel].go(); }
   begin(cont) {
+    this.started = true;
     this.cameras.main.fadeOut(300);
     this.time.delayedCall(320, () => this.scene.start('Play', cont ? { level: G.level, cp: !!G.cp } : { level: 'home' }));
   }
   update(t) {
     const J = Phaser.Input.Keyboard.JustDown, k = this.keys;
     this.layers.forEach((l, i) => { l.tilePositionX = t * 0.004 * (i + 1); });
-    if (J(this.muteKey)) G.muted = Chip.toggleMute();
+    if (J(this.muteKey)) { G.muted = Chip.toggleMute(); saveMuted(); }
     if (this.started) return;
     if (J(k.UP) || J(k.W)) { this.sel = (this.sel + this.items.length - 1) % this.items.length; Chip.sfx('text'); this.paint(); }
     if (J(k.DOWN) || J(k.S)) { this.sel = (this.sel + 1) % this.items.length; Chip.sfx('text'); this.paint(); }

@@ -17,18 +17,18 @@ export class GameOver extends Phaser.Scene {
     [0, 1, 2].forEach((i) => this.add.image(W / 2 - 27 + i * 27, 100, 'emblem', 1).setScale(1.5));
     this.msg = label(this, W / 2, 124, Touch.enabled ? 'TAP TO TRY THE STAGE AGAIN' : 'PRESS SPACE TO TRY THE STAGE AGAIN', { ox: 0.5, color: '#ffe14d' });
     this.keys = this.input.keyboard.addKeys('SPACE,ENTER,X');
-    this.ready = false;
+    this.ready = false; this.going = false; // the same scene object is used every time
     Chip.jingle('gameover', () => { this.ready = true; });
     this.time.delayedCall(3500, () => { this.ready = true; });
     this.input.on('pointerdown', () => this.again());
-    this.events.once('shutdown', () => this.input.keyboard.removeAllKeys(true));
+    this.events.once('shutdown', () => { this.input.keyboard.removeAllKeys(true); Chip.cancelJingle(); });
   }
   again() {
     if (!this.ready || this.going) return;
     this.going = true; Chip.sfx('select');
     Object.assign(G, { lives: 3, hearts: 3, flags: {}, cp: null }); saveGame();
     this.cameras.main.fadeOut(300);
-    this.time.delayedCall(320, () => this.scene.start('Play', { level: this.level }));
+    this.time.delayedCall(320, () => (this.level === 'space' ? this.scene.start('Space') : this.scene.start('Play', { level: this.level })));
   }
   update(t) {
     const J = Phaser.Input.Keyboard.JustDown, k = this.keys;

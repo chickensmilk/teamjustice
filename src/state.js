@@ -20,7 +20,7 @@ export function newGame(players) {
   Object.assign(G, { players, lives: 3, hearts: 3, gems: 0, heroes: ['inferno', 'water'], active: ['inferno', 'water'], level: 'home', cp: null, flags: {}, cleared: {}, pets: false });
 }
 export function saveGame() {
-  try { localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) { /* private browsing: just don't save */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...G, won: false })); localStorage.setItem(KEY + '-muted', G.muted ? '1' : '0'); } catch (e) { /* private browsing: just don't save */ }
 }
 export function loadGame() {
   try {
@@ -28,10 +28,15 @@ export function loadGame() {
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (!d || !d.level) return false;
-    Object.assign(G, d);
+    const muted = G.muted;
+    Object.assign(G, d, { muted, won: false });
     return true;
   } catch (e) { return false; }
 }
+/** The sound setting belongs to the player, not to one saved game. */
+export function savedMuted() { try { return localStorage.getItem(KEY + '-muted') === '1'; } catch (e) { return false; } }
+export function saveMuted() { try { localStorage.setItem(KEY + '-muted', G.muted ? '1' : '0'); } catch (e) { /* fine */ } }
+export function savedPlayers() { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d && d.players === 2 ? 2 : 1; } catch (e) { return 1; } }
 export function hasSave() {
   try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return !!(d && d.level && d.level !== 'home'); } catch (e) { return false; }
 }

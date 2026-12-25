@@ -1,12 +1,13 @@
 // The main scene: builds a level, runs the heroes, creatures, powers, hearts and lives.
 import Phaser from 'phaser';
-import { G, saveGame } from '../state.js';
+import { G, saveGame, saveMuted } from '../state.js';
 import { LEVELS } from '../level/levels.js';
 import { T, SOLID, ONEWAY, BG } from '../gfx/tiles.js';
 import { Chip } from '../audio/chip.js';
 import { makePads } from '../game/input.js';
 import { Hero } from '../game/Hero.js';
-import { Enemy, Boss, KINDS } from '../game/Enemy.js';
+import { HEROES } from '../gfx/heroes.js';
+import { Enemy, Boss, KINDS, BOSSES } from '../game/Enemy.js';
 import { Buddy } from '../game/Buddy.js';
 import { Hud } from '../game/Hud.js';
 import { Dialog } from '../game/Dialog.js';
@@ -17,6 +18,22 @@ const TS = 16;
 const hasPets = () => !!(G.flags.pets || G.pets);
 const RAINBOW = [0xff4d4d, 0xff9a2e, 0xffe14d, 0x4fd35a, 0x3f8cff, 0xa05cff, 0xffffff];
 const who = (a, b, key) => (a[key] ? [a, b] : [b, a]);
+const LIQUID = [T.MAGMA, T.WATER]; // sinking into these hurts; Icy can freeze them
+const BAD_FLOOR = [T.ZAP, T.SPIKE, T.LASER]; // standing on these hurts
+// What each hero's power looks like when it flies. Light and animal powers don't fire a shot.
+const SHOTS = {
+  fire: { tex: 'fireball', anim: 'fireball_fly', v: 240, life: 0.7, sfx: 'fire', pop: [0xff9a1f, 0xffe14d], flip: true },
+  water: { tex: 'bubble', v: 160, life: 0.95, sfx: 'water', pop: [0x9fe8ff, 0xffffff] },
+  bolt: { tex: 'boltshot', anim: 'boltshot_fly', v: 330, life: 0.5, sfx: 'bolt', pop: [0xffe84a, 0xffffff], flip: true, pierce: true },
+  plant: { tex: 'seedshot', v: 190, life: 0.9, sfx: 'seed', pop: [0x4fc23a, 0x9af07a] },
+  wind: { tex: 'windshot', anim: 'windshot_fly', v: 215, life: 0.55, sfx: 'wind', pop: [0xe8dcff, 0xffffff], flip: true, pierce: true },
+  ice: { tex: 'iceshot', anim: 'iceshot_fly', v: 175, life: 0.75, sfx: 'ice', pop: [0x9fe8ff, 0xffffff] },
+  earth: { tex: 'rockshot', v: 150, vy: -200, grav: 620, life: 1.8, sfx: 'rock', pop: [0xa8672a, 0x9aa0a8], spin: true },
+};
+const WALL_FX = {
+  fire: { sfx: 'burn', tints: [0xff5a1a, 0xff9a1f, 0xffe14d] }, bolt: { sfx: 'zap', tints: [0x5affc8, 0xffffff] }, wind: { sfx: 'wind', tints: [0xffffff, 0xd8d8e8] },
+  earth: { sfx: 'explode', tints: [0x9aa0a8, 0x6a6f7a, 0xa8672a] }, ice: { sfx: 'ice', tints: [0x9fe8ff, 0xffffff] },
+};
 
 export class Play extends Phaser.Scene {
   constructor() { super('Play'); }
@@ -26,7 +43,8 @@ export class Play extends Phaser.Scene {
     const L = this.L = LEVELS[this.levelId]();
     this.paused = false; this.leaving = false; this.heroes = []; this.followers = []; this.interacts = []; this.triggers = [];
     this.touches = []; this.signs = []; this.flags = []; this.zone = null; this.bgSets = {}; this.boss = null; this.bossTries = 0;
-    Touch.clear(); Touch.setGo(false); Touch.setPlay(true);
+    this.npcs = {}; this.ghosts = []; this.bossDef = null; this.carry = null;
+    Touch.clear(); Touch.setGo(false); Touch.setPlay(true); Touch.setLabels();
     // this scene object is used again for every level, so forget what the last level left behind
     this.pedestal = null; this.guard = null; this.doorParts = null; this.doorAt = null; this.arena = null; this.weather = null; this.nearDoor = null; this.starPlaced = false;
     this.hintT = 0; this.toastT = 0; this.readDiary = false; this.t = 0;
@@ -40,6 +58,7 @@ export class Play extends Phaser.Scene {
     this.physics.world.setBounds(0, -400, this.Wpx, this.Hpx + 900);
 
     this.solids = this.physics.add.staticGroup(); this.fires = this.physics.add.staticGroup(); this.pickups = this.physics.add.staticGroup();
+    this.sprouts = this.physics.add.staticGroup();
     this.enemies = this.add.group(); this.shots = this.add.group(); this.orbs = this.add.group(); this.buddies = this.add.group();
     L.ents.forEach((e) => this.spawnEnt(e));
 
@@ -47,6 +66,7 @@ export class Play extends Phaser.Scene {
     const input = this.input0 = makePads(this, G.players);
     const sp = this.useCp && G.cp ? G.cp : { x: L.spawns[this.spawnName].x * TS + 8, y: L.spawns[this.spawnName].y * TS };
     this.spawnAt = sp;
+    if (this.useCp && G.cp) this.triggers.forEach((tr) => { if (tr.x < sp.x) tr.done = true; }); // those story moments already happened
     for (let i = 0; i < G.players; i++) {
       const h = new Hero(this, sp.x + i * 18, sp.y, G.active[i], input.pads[i], i);
       h.isHero = true;
@@ -62,9 +82,10 @@ export class Play extends Phaser.Scene {
     ph.add.collider(this.enemies, this.layer);
     ph.add.collider(this.enemies, this.solids);
     ph.add.collider(this.shots, this.layer, (a, b) => this.popShot(a.isShot ? a : b));
-    ph.add.collider(this.shots, this.solids, (a, b) => { const [s, c] = who(a, b, 'isShot'); if (s.kind === 'fire' && c.burn) this.burnCrate(c); this.popShot(s); });
-    ph.add.overlap(this.shots, this.fires, (a, b) => { const [s, f] = who(a, b, 'isShot'); if (s.kind === 'water') { this.douse(f); this.popShot(s); } });
-    ph.add.overlap(this.shots, this.enemies, (a, b) => { const [s, e] = who(a, b, 'isShot'); if (e.dead || e.stun > 0 || !s.active) return; e.hit(s.kind); this.popShot(s); });
+    ph.add.collider(this.shots, this.solids, (a, b) => { const [s, c] = who(a, b, 'isShot'); if (c.weak) { if (c.weak === s.kind) this.breakWall(c); else if (c.tip) this.hint(c.tip); } this.popShot(s); });
+    ph.add.overlap(this.shots, this.sprouts, (a, b) => { const [s, z] = who(a, b, 'isShot'); if (s.kind === 'plant') { this.growSprout(z); this.popShot(s); } else if (!z.done) this.hint("A SPROUT! ONLY PLANT WOMAN'S\nSEEDS CAN MAKE IT GROW!"); });
+    ph.add.overlap(this.shots, this.fires, (a, b) => { const [s, f] = who(a, b, 'isShot'); if (s.kind === 'water' && f.douse !== false) { this.douse(f); this.popShot(s); } });
+    ph.add.overlap(this.shots, this.enemies, (a, b) => { const [s, e] = who(a, b, 'isShot'); if (e.dead || e.stun > 0 || !s.active || s.hitList.includes(e)) return; e.hit(s.kind, s.x); if (s.pierce) s.hitList.push(e); else this.popShot(s); });
     ph.add.overlap(this.shots, this.orbs, (a, b) => { const [s, o] = who(a, b, 'isShot'); this.popShot(s); this.popOrb(o); });
     ph.add.overlap(this.heroes, this.enemies, (a, b) => { const [h, e] = who(a, b, 'isHero'); this.heroVsEnemy(h, e); });
     ph.add.overlap(this.heroes, this.fires, (a, b) => { const [h, f] = who(a, b, 'isHero'); this.hurt(h, f.x); });
@@ -74,6 +95,7 @@ export class Play extends Phaser.Scene {
     if (this.boss) {
       ph.add.overlap(this.shots, this.boss, (a, b) => { const [s] = who(a, b, 'isShot'); if (!s.active || !this.boss.fight) return; this.boss.hit(s.kind); this.popShot(s); });
       ph.add.overlap(this.heroes, this.boss, (a, b) => { const [h] = who(a, b, 'isHero'); this.heroVsBoss(h); });
+      if (this.boss.c.move === 'hop') ph.add.collider(this.boss, this.layer);
     }
 
     // camera
@@ -91,12 +113,14 @@ export class Play extends Phaser.Scene {
     this.signText = label(this, 30, 40, '', { wrap: W - 60, stroke: null, depth: 881, spacing: 3 }).setVisible(false);
     this.prompt = label(this, 0, 0, '', { ox: 0.5, oy: 1, fixed: false, color: '#ffe14d', depth: 60, align: 'center' }).setVisible(false);
     this.muteKey = this.input.keyboard.addKey('M'); this.escKey = this.input.keyboard.addKey('ESC');
+    this.tapped = false; this.input.on('pointerdown', () => { this.tapped = true; });
+    this.numKeys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'].map((k) => this.input.keyboard.addKey(k));
 
     this.updateZone(true);
     if (L.save !== false) { G.level = this.levelId; if (!this.useCp) G.cp = null; saveGame(); }
     if (L.onStart && !this.useCp) this.time.delayedCall(450, () => L.onStart(this));
-    if (this.levelId === 'hub' && G.cleared.stage1) this.time.delayedCall(500, () => this.celebrate());
-    this.events.once('shutdown', () => this.input.keyboard.removeAllKeys(true));
+    if (this.levelId === 'hub' && G.won) { G.won = false; this.time.delayedCall(2900, () => this.celebrate()); } // after the Door World's own title has faded
+    this.events.once('shutdown', () => { this.input.keyboard.removeAllKeys(true); Chip.cancelJingle(); });
     window.__tj = this; window.__G = G; // handy for testing in the browser console
   }
 
@@ -110,12 +134,23 @@ export class Play extends Phaser.Scene {
       case 'heart': { const h = this.pickups.create(x, y + 8, 'heart', 0); h.kind = 'heart'; h.setScale(2).setDepth(9).refreshBody(); break; }
       case 'key': { if (G.flags.key) break; const k = this.pickups.create(x, y + 6, 'key'); k.kind = 'key'; k.setDepth(9); break; }
       case 'flag': this.flags.push({ x, y, on: false, spr: this.add.image(x, y, 'flag', 0).setOrigin(0.5, 1).setDepth(7) }); break;
-      case 'crate': stack(this.solids, 'crate', e.h || 1, (s) => { s.burn = true; s.kind = 'crate'; }); break;
+      case 'crate': stack(this.solids, 'crate', e.h || 1, (s) => { s.weak = 'fire'; s.kind = 'crate'; }); break;
+      // a wall that only one hero's power can clear away
+      case 'wall': stack(this.solids, e.tex, e.h || 3, (s) => { s.weak = e.weak; s.tip = e.tip; s.kind = 'wall'; if (e.anim) s.play({ key: e.anim, startFrame: Math.floor(Math.random() * 2) }); }); break;
+      // something that hurts to touch and can't be put out (laser bars)
+      case 'hazard': stack(this.fires, e.tex || 'laserbar', e.h || 1, (s) => { s.play(e.anim || 'laserbar_hum'); s.douse = false; s.body.setSize(6, 16).setOffset(5, 0); }); break;
+      case 'sprout': { const z = this.add.zone(x, y - 14, 14, 28); this.physics.add.existing(z, true); this.sprouts.add(z);
+        z.spr = this.add.sprite(x, y, 'sprout', 0).setOrigin(0.5, 1).setDepth(6).play('sprout_glow'); z.grow = { tx: e.x, ty: e.y, n: e.h || 3 }; break; }
+      case 'ghost': { const gh = { x: x + (e.w - 1) * 8, y, tx: e.x, ty: e.y, w: e.w || 2, shown: false, hints: [] };
+        for (let i = 0; i < gh.w; i++) { const sp = this.add.image(x + i * TS, y + 3, 'sparkle').setDepth(6).setAlpha(0.25).setTint(0xbfd8ff); this.tweens.add({ targets: sp, alpha: 0.05, duration: 700 + i * 90, yoyo: true, repeat: -1 }); gh.hints.push(sp); }
+        this.ghosts.push(gh); break; }
+      case 'npc': { const s = this.add.sprite(x, y, e.tex, e.frame || 0).setOrigin(0.5, 1).setDepth(e.depth ?? 12).setFlipX(!!e.flip).setScale(e.scale || 1); if (e.anim) s.play(e.anim); if (e.id) this.npcs[e.id] = s; break; }
       case 'firewall': stack(this.fires, 'firewall', e.h || 1, (s) => { s.play({ key: 'fire_burn', startFrame: Math.floor(Math.random() * 2) }); s.body.setSize(8, 16).setOffset(4, 0); }); break;
       case 'spikydoor': if (!G.flags.door) this.doorParts = stack(this.solids, 'spikydoor', e.h || 3, (s) => { s.kind = 'spiky'; }); this.doorAt = { x, y, h: e.h || 3 }; break;
       case 'sign': this.add.image(x, y, 'signpost').setOrigin(0.5, 1).setDepth(6); this.signs.push({ x, y, text: e.text }); break;
-      case 'deco': this.add.image(x, y, e.tex).setOrigin(0.5, 1).setDepth(e.depth ?? 3).setScale(e.scale || 1).setFlipX(!!e.flip); break;
-      case 'door': if (!e.hidden) this.add.image(x, y, 'door_' + e.kind).setOrigin(0.5, 1).setDepth(4); this.interacts.push({ x, y, prompt: e.prompt, fn: e.fn }); break;
+      case 'deco': { const s = this.add.sprite(x, y, e.tex, e.frame || 0).setOrigin(0.5, 1).setDepth(e.depth ?? 3).setScale(e.scale || 1).setFlipX(!!e.flip).setVisible(!e.hidden); if (e.anim) s.play(e.anim); if (e.id) this.npcs[e.id] = s; break; }
+      case 'door': if (!e.hidden) this.add.image(x, y, 'door_' + e.kind).setOrigin(0.5, 1).setDepth(4); this.interacts.push({ x, y, prompt: e.prompt, fn: e.fn, id: e.id }); break;
+      case 'touch': this.touches.push({ x, y: y - 12, r: e.r || 18, tall: e.tall, once: e.once !== false, cool: e.cool, fn: () => e.fn(this) }); break;
       case 'trigger': this.triggers.push({ x: e.x * TS, fn: e.fn, done: false }); break;
       case 'flower': { const f = this.add.image(x, y, 'flower').setOrigin(0.5, 1).setDepth(6);
         this.touches.push({ x, y: y - 8, r: 14, once: true, fn: () => { Chip.sfx('star'); this.burst(f.x, f.y - 12, { tints: RAINBOW, n: 20, speed: 120, life: 600, grav: 60 }); } }); break; }
@@ -126,9 +161,13 @@ export class Play extends Phaser.Scene {
       case 'cage': { const c = this.add.image(x, y, 'cage', hasPets() ? 1 : 0).setOrigin(0.5, 1).setDepth(9);
         if (!hasPets()) {
           const pets = [this.add.sprite(x - 8, y - 12, 'dragon', 0).setOrigin(0.5, 1).setDepth(8).play('dragon_fly'), this.add.sprite(x + 8, y, 'axolotl', 0).setOrigin(0.5, 1).setDepth(8).play('axolotl_walk')];
-          this.touches.push({ x, y: y - 12, r: 26, once: true, fn: () => this.rescuePets(c, pets) });
+          this.touches.push({ x, y: y - 12, r: 26, tall: true, once: true, fn: () => this.rescuePets(c, pets) }); // jumping over the cage still frees the pets
         } break; }
-      case 'boss': if (!G.flags.boss) { this.boss = new Boss(this, x, y, { x0: e.arena[0] * TS, x1: e.arena[1] * TS, floor: e.arena[2] * TS }); } this.arena = e.arena; break;
+      case 'boss': { this.arena = e.arena; this.bossDef = e;
+        const a = { x0: e.arena[0] * TS, x1: e.arena[1] * TS, floor: e.arena[2] * TS };
+        if (!G.flags.boss) this.boss = new Boss(this, x, y, a, e.kind || 'mischief');
+        else if (!G.flags.prize && e.prize) this.time.delayedCall(600, () => e.prize(this, (a.x0 + a.x1) / 2, a.floor)); // beaten before, but the prize was never picked up
+        break; }
     }
   }
 
@@ -146,19 +185,23 @@ export class Play extends Phaser.Scene {
       walker(h1, 'axolotl', 'axolotl', one ? 38 : 22).play('axolotl_walk');
     }
     if (this.L.star && !this.starPlaced) flyer(h0, 'star', this.add.sprite(h0.x - 14, h0.y - 34, 'lightstar', 0).play('lightstar_glow').setScale(1.5), 14, 34, 4);
+    const c = this.L.carry && this.L.carry(); // a treasure the team is carrying in this stage (a spark star, a seed)
+    if (c) flyer(h0, 'star', this.add.sprite(h0.x - 14, h0.y - 34, c.tex, 0).play(c.anim).setScale(1.5), 14, 34, 4);
   }
 
   // ------------------------------------------------------------ every frame
   update(time, delta) {
     const dt = Math.min(delta / 1000, 0.034);
     this.t += dt;
-    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { G.muted = Chip.toggleMute(); }
+    if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { G.muted = Chip.toggleMute(); saveMuted(); }
     if (Phaser.Input.Keyboard.JustDown(this.escKey) && !this.leaving) { saveGame(); this.leaving = true; this.cameras.main.fadeOut(250); this.time.delayedCall(260, () => this.scene.start('Title')); }
     // only ask for the "next" press while a conversation is open, or it would use up jump and power presses
     const tap = this.clicked();
     this.dialog.update(dt, this.dialog.active ? (this.input0.okJust() || tap) : false);
     Touch.setDim(this.dialog.active);
     const heroes = this.heroes;
+    const num = this.numKeys.map((k) => Phaser.Input.Keyboard.JustDown(k)).indexOf(true); // 1 to 9 pick a hero straight away
+    if (num >= 0 && G.heroes[num]) this.pickHero(heroes[0], G.heroes[num]);
     if (!this.paused) {
       heroes.forEach((h) => { h.tick(dt); this.checkHazards(h); });
       this.updateShots(dt);
@@ -168,7 +211,7 @@ export class Play extends Phaser.Scene {
     this.updateFollowers(dt);
     // camera target
     const h0 = heroes[0], h1 = heroes[1];
-    const tx = h1 ? (h0.x + h1.x) / 2 : h0.x + h0.facing * 22, ty = (h1 ? (h0.y + h1.y) / 2 : h0.y) - 12;
+    const tx = h1 ? (h0.x + h1.x) / 2 : h0.x + h0.facing * 22, ty = (h1 ? (h0.y + h1.y) / 2 : h0.y) - 12 + (h0.g < 0 ? 62 : 0); // on the ceiling, look down at the room
     this.camT.x += (tx - this.camT.x) * 0.1; this.camT.y = ty;
     const cam = this.cameras.main;
     for (const set of Object.values(this.bgSets)) set.layers.forEach((l) => { l.tilePositionX = Math.round(cam.scrollX * l.f); });
@@ -176,14 +219,15 @@ export class Play extends Phaser.Scene {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toast.setVisible(false); }
     this.hintT -= dt;
   }
-  clicked() { const p = this.input.activePointer; const d = p.isDown && !this.wasDown; this.wasDown = p.isDown; return d; }
+  /** True once for each tap or click on the picture (taken from the event, so even the quickest tap counts). */
+  clicked() { const d = !!this.tapped; this.tapped = false; return d; }
 
   updateWorld(dt) {
     const heroes = this.heroes;
     // checkpoints
     for (const f of this.flags) {
       if (f.on) continue;
-      if (heroes.some((h) => Math.abs(h.x - f.x) < 14 && Math.abs(h.y - f.y) < 40)) {
+      if (heroes.some((h) => Math.abs(h.x - f.x) < 14 && h.y < f.y + 40 && h.y > f.y - 130)) { // jumping or floating over a flag still counts
         this.flags.forEach((o) => { o.on = false; o.spr.setFrame(0); });
         f.on = true; f.spr.setFrame(1); G.cp = { x: f.x, y: f.y }; G.hearts = 3; this.hud.refresh(); saveGame();
         Chip.sfx('checkpoint'); this.burst(f.x, f.y - 20, { tints: [0xffd23f, 0xffffff, 0x2f5fe0], n: 14, speed: 90, life: 500, grav: 80 });
@@ -196,7 +240,7 @@ export class Play extends Phaser.Scene {
     for (const tc of this.touches) {
       if (tc.wait > 0) { tc.wait -= dt; continue; }
       if (tc.gone) continue;
-      if (heroes.some((h) => Math.abs(h.x - tc.x) < tc.r && Math.abs(h.y - 12 - tc.y) < tc.r + 6)) { if (tc.once) tc.gone = true; tc.wait = tc.cool || 0; tc.fn(); }
+      if (heroes.some((h) => Math.abs(h.x - tc.x) < tc.r && (tc.tall ? h.y < tc.y + 60 && h.y > tc.y - 130 : Math.abs(h.y - 12 - tc.y) < tc.r + 6))) { if (tc.once) tc.gone = true; tc.wait = tc.cool || 0; tc.fn(); }
     }
     // signs and doors
     let sign = null, door = null;
@@ -207,7 +251,7 @@ export class Play extends Phaser.Scene {
     this.prompt.setVisible(!!door);
     if (door) this.prompt.setText(door.prompt + (Touch.enabled ? '\nTAP GO' : '\n▼')).setPosition(door.x, door.y - 40 + Math.sin(this.t * 6) * 2);
     this.nearDoor = door; Touch.setGo(!!door);
-    if (this.boss && this.arena && heroes.some((h) => h.x >= (this.arena[0] + 4) * TS)) this.bossStart();
+    if (this.boss && this.arena && heroes.some((h) => h.x >= (this.arena[0] + 4) * TS && h.x <= (this.arena[1] + 1) * TS)) this.bossStart(); // only inside the arena itself: other rooms can lie further right
     if (this.guard) this.guard.setFlipX(heroes[0].x < this.guard.x);
   }
   interact() { if (this.nearDoor && !this.paused && !this.leaving) { Chip.sfx('door'); this.nearDoor.fn(this); } }
@@ -222,7 +266,7 @@ export class Play extends Phaser.Scene {
       s.setFlipX(Math.abs(tx - s.x) > 6 ? tx < s.x : o.flipX);
     }
   }
-  hoverSpot(f) { const o = f.owner; return [o.x - o.facing * f.off, o.y - f.up + Math.sin(this.t * f.bob) * 3]; }
+  hoverSpot(f) { const o = f.owner; return [o.x - o.facing * f.off, o.y - f.up * (o.g || 1) + Math.sin(this.t * f.bob) * 3]; }
   snapFollowers() {
     this.followers.forEach((f) => { if (f.spr.warp) f.spr.warp(f.owner.x - 10, f.owner.y); else f.spr.setPosition(...this.hoverSpot(f)); });
   }
@@ -231,6 +275,11 @@ export class Play extends Phaser.Scene {
     this.shots.getChildren().slice().forEach((s) => {
       s.life -= dt;
       if (s.kind === 'water') s.body.setVelocityY(Math.sin(this.t * 12 + s.seed) * 26);
+      if (s.spin) s.angle += 620 * dt;
+      if (s.kind === 'ice') { // freeze any water or magma underneath as it flies
+        const tx = Math.floor(s.x / TS); let ty = Math.floor(s.y / TS);
+        for (let i = 0; i < 4; i++, ty++) { const t = this.layer.getTileAt(tx, ty); if (!t) continue; if (LIQUID.includes(t.index)) this.freeze(tx, ty); break; }
+      }
       if (s.life <= 0) this.popShot(s);
     });
     this.orbs.getChildren().slice().forEach((o) => { o.life -= dt; if (o.life <= 0) this.popOrb(o); });
@@ -277,8 +326,8 @@ export class Play extends Phaser.Scene {
     return (this.bgSets[key] = { all, layers });
   }
   banner(title, sub) {
-    const big = label(this, W / 2, 78, title, { ox: 0.5, oy: 0.5, size: 16, color: '#ffffff', thick: 5, depth: 890 }).setAlpha(0);
-    const small = label(this, W / 2, 58, sub || '', { ox: 0.5, oy: 0.5, color: '#ffe14d', depth: 890 }).setAlpha(0);
+    const big = label(this, W / 2, 92, title, { ox: 0.5, oy: 0.5, size: 16, color: '#ffffff', thick: 5, depth: 890 }).setAlpha(0);
+    const small = label(this, W / 2, 74, sub || '', { ox: 0.5, oy: 0.5, color: '#ffe14d', depth: 890 }).setAlpha(0);
     this.tweens.add({ targets: [big, small], alpha: 1, duration: 350, hold: 1700, yoyo: true, onComplete: () => { big.destroy(); small.destroy(); } });
   }
   say2(text, secs = 2) { this.toast.setText(text).setVisible(true); this.toastT = secs; }
@@ -309,51 +358,106 @@ export class Play extends Phaser.Scene {
   // ------------------------------------------------------------ powers
   usePower(h) {
     if (this.paused) return;
-    const kind = h.def.power, dir = h.facing, strong = hasPets();
-    const tex = kind === 'fire' ? 'fireball' : kind === 'water' ? 'bubble' : 'sparkle';
-    const s = this.physics.add.sprite(h.x + dir * 12, h.y - 13, tex, 0).setDepth(22);
-    s.isShot = true; s.kind = kind; s.seed = Math.random() * 6; s.body.allowGravity = false;
-    if (kind === 'fire') { s.play('fireball_fly'); s.setFlipX(dir < 0); s.life = strong ? 0.95 : 0.7; s.body.setVelocityX(dir * 240); Chip.sfx('fire'); }
-    else if (kind === 'water') { s.life = strong ? 1.25 : 0.95; s.body.setVelocityX(dir * 160); Chip.sfx('water'); }
-    else { s.setTint(hex(h.def.main)); s.life = 0.8; s.body.setVelocityX(dir * 200); Chip.sfx('zap'); }
+    const kind = h.def.power, dir = h.facing, strong = hasPets(), g = h.g || 1;
+    if (kind === 'animal') { if (h.startBird()) { Chip.sfx('swap'); this.hint('TAP JUMP TO FLAP YOUR WINGS!'); } return; }
+    if (kind === 'light') { h.cool = 0.7; return this.flash(h); }
+    if (kind === 'wind' && !h.onFloor && h.airBoost) { // a gust under his feet lifts Gust higher
+      h.airBoost = false; h.body.setVelocityY(-255 * g);
+      this.burst(h.x, h.y, { tints: [0xe8dcff, 0xffffff], n: 8, speed: 70, life: 300, grav: 0 });
+    }
+    const d = SHOTS[kind];
+    const s = this.physics.add.sprite(h.x + dir * 12, h.y - 13 * g, d.tex, 0).setDepth(22);
+    s.isShot = true; s.kind = kind; s.seed = Math.random() * 6; s.pierce = !!d.pierce; s.spin = !!d.spin; s.hitList = []; s.pop = d.pop;
+    s.body.allowGravity = false; s.body.setSize(8, 8);
+    if (d.anim) s.play(d.anim);
+    if (d.flip) s.setFlipX(dir < 0);
+    if (d.grav) s.body.setAccelerationY(d.grav * g);
+    s.life = d.life * (strong ? 1.3 : 1);
+    s.body.setVelocity(dir * d.v, (d.vy || 0) * g);
     if (strong) s.setScale(1.3);
-    s.body.setSize(8, 8);
+    Chip.sfx(d.sfx);
     this.shots.add(s);
   }
   popShot(s) {
     if (!s.active) return;
-    const c = s.kind === 'fire' ? [0xff9a1f, 0xffe14d] : s.kind === 'water' ? [0x9fe8ff, 0xffffff] : [0xffffff];
-    this.burst(s.x, s.y, { tints: c, n: 5, speed: 50, life: 220, grav: 0 });
+    this.burst(s.x, s.y, { tints: s.pop || [0xffffff], n: 5, speed: 50, life: 220, grav: 0 });
     s.destroy();
   }
-  burnCrate(c) {
-    if (c.burning) return; c.burning = true; c.setTint(0xff7a1c); Chip.sfx('burn');
-    this.burst(c.x, c.y, { tints: [0xff5a1a, 0xff9a1f, 0xffe14d], n: 10, speed: 70, life: 380, grav: -120 });
-    this.time.delayedCall(260, () => { if (!c.active) return; this.burst(c.x, c.y, { tints: [0x8a5318, 0x3a2208, 0xff9a1f], n: 8, speed: 60, life: 350 }); c.destroy(); });
-    // the fire spreads to the crates stacked with it
-    this.time.delayedCall(120, () => this.solids.getChildren().forEach((o) => { if (o.active && o.burn && !o.burning && Math.abs(o.x - c.x) < 2 && Math.abs(o.y - c.y) < 18) this.burnCrate(o); }));
+  /** Shine's power: a burst of light all around. It hurts creatures, pops enemy shots and shows hidden moon bridges. */
+  flash(h) {
+    const x = h.x, y = h.y - 12 * (h.g || 1), R = hasPets() ? 96 : 80;
+    Chip.sfx('light');
+    const ring = this.add.circle(x, y, 8, 0xfffbd0, 0.5).setDepth(39);
+    this.tweens.add({ targets: ring, radius: R, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
+    this.burst(x, y, { tex: 'sparkle', tints: [0xffffff, 0xffe94d], n: 14, speed: 170, life: 380, grav: 0 });
+    this.enemies.getChildren().slice().forEach((e) => { if (!e.dead && e.stun <= 0 && Math.hypot(e.x - x, e.y - 8 - y) < R) e.hit('light', x); });
+    this.orbs.getChildren().slice().forEach((o) => { if (Math.hypot(o.x - x, o.y - y) < R) this.popOrb(o); });
+    const b = this.boss;
+    if (b && b.fight && !b.dead && Math.hypot(b.x - x, b.y - b.c.cy - y) < R + 24) b.hit('light');
+    this.ghosts.forEach((gh) => { if (!gh.shown && Math.abs(gh.x - x) < 170 && Math.abs(gh.y - y) < 120) this.showGhost(gh); });
+  }
+  showGhost(gh) {
+    gh.shown = true; gh.hints.forEach((o) => o.destroy());
+    for (let i = 0; i < gh.w; i++) { const t = this.layer.putTileAt(T.MOONP, gh.tx + i, gh.ty); t.setCollision(false, false, true, false); this.burst((gh.tx + i) * TS + 8, gh.ty * TS + 4, { tex: 'sparkle', tints: [0xffffff, 0xbfd8ff], n: 4, speed: 40, life: 400, grav: 0 }); }
+    Chip.sfx('gem');
+  }
+  /** Icy's power turns a tile of water or magma into ice that is safe to walk on. */
+  freeze(tx, ty) {
+    this.layer.putTileAt(T.ICE, tx, ty); Chip.sfx('ice');
+    this.burst(tx * TS + 8, ty * TS + 2, { tints: [0xffffff, 0x9fe8ff], n: 5, speed: 40, life: 300, grav: -40 });
+  }
+  /** Plant Woman's power makes a sprout shoot up into a vine with leaves to climb. */
+  growSprout(z) {
+    if (z.done) return;
+    z.done = true; Chip.sfx('grow');
+    const { tx, ty, n } = z.grow, x = tx * TS + 8;
+    for (let i = 1; i <= n; i++) this.time.delayedCall(i * 140, () => {
+      const row = ty - i * 2, c0 = i % 2 ? tx : tx - 1;
+      this.add.image(x, (row + 2) * TS, 'stem').setOrigin(0.5, 1).setDepth(4).setScale(1, 2);
+      [c0, c0 + 1].forEach((c) => { const t = this.layer.putTileAt(T.LEAF, c, row); t.setCollision(false, false, true, false); });
+      this.burst(c0 * TS + 16, row * TS + 4, { tints: [0x4fc23a, 0x9af07a, 0xff7ab8], n: 8, speed: 60, life: 350, grav: 40 });
+    });
+  }
+  /** A wall, crate or door that the right power clears away, together with everything stacked with it. */
+  breakWall(c) {
+    if (c.burning) return; c.burning = true;
+    const fx = WALL_FX[c.weak] || WALL_FX.fire, slow = c.weak === 'fire';
+    if (slow) c.setTint(0xff7a1c);
+    Chip.sfx(fx.sfx);
+    this.burst(c.x, c.y, { tints: fx.tints, n: 10, speed: 70, life: 380, grav: slow ? -120 : 40 });
+    this.time.delayedCall(slow ? 260 : 90, () => { if (!c.active) return; this.burst(c.x, c.y, { tints: fx.tints, n: 8, speed: 60, life: 350 }); c.destroy(); });
+    this.time.delayedCall(slow ? 120 : 50, () => this.solids.getChildren().forEach((o) => { if (o.active && o.weak === c.weak && !o.burning && Math.abs(o.x - c.x) < 2 && Math.abs(o.y - c.y) < 18) this.breakWall(o); }));
   }
   douse(f) {
     if (!f.active) return;
     Chip.sfx('splash');
-    this.fires.getChildren().slice().forEach((o) => { if (o.active && Math.abs(o.x - f.x) < 2 && Math.abs(o.y - f.y) < 50) { this.burst(o.x, o.y, { tints: [0xffffff, 0xcfe8ff], n: 8, speed: 50, life: 600, grav: -90 }); o.destroy(); } });
+    this.fires.getChildren().slice().forEach((o) => { if (o.active && o.douse !== false && Math.abs(o.x - f.x) < 2 && Math.abs(o.y - f.y) < 100) { this.burst(o.x, o.y, { tints: [0xffffff, 0xcfe8ff], n: 8, speed: 50, life: 600, grav: -90 }); o.destroy(); } });
   }
-  fireOrb(x, y, tx, ty, speed) {
-    const o = this.physics.add.sprite(x, y, 'orb', 0).setDepth(21).play('orb_fly');
-    o.isOrb = true; o.life = 5; o.body.allowGravity = false; o.body.setSize(8, 8);
+  fireOrb(x, y, tx, ty, speed, tint) {
+    const o = this.physics.add.sprite(x, y, tint ? 'orb2' : 'orb', 0).setDepth(21).play(tint ? 'orb2_fly' : 'orb_fly');
+    if (tint) o.setTint(tint);
+    o.isOrb = true; o.life = 5; o.body.allowGravity = false; o.body.setSize(8, 8); o.pop = tint ? [tint, 0xffffff] : [0xe62ad9, 0xffb0f8];
     const d = Math.hypot(tx - x, ty - y) || 1;
     o.body.setVelocity(((tx - x) / d) * speed, ((ty - y) / d) * speed);
     this.orbs.add(o); Chip.sfx('zap');
   }
-  popOrb(o) { if (!o.active) return; this.burst(o.x, o.y, { tints: [0xe62ad9, 0xffb0f8], n: 6, speed: 60, life: 260, grav: 0 }); o.destroy(); }
+  popOrb(o) { if (!o.active) return; this.burst(o.x, o.y, { tints: o.pop, n: 6, speed: 60, life: 260, grav: 0 }); o.destroy(); }
   dropGem(x, y) { const g = this.pickups.create(x, y, 'gem'); g.kind = 'gem'; g.setDepth(9).play('gem_spin'); }
+  /** A treasure to pick up; `fn(scene)` runs when a hero touches it. */
+  dropItem(x, y, tex, anim, fn) {
+    const s = this.pickups.create(x, y, tex, 0); s.kind = 'item'; s.fn = fn;
+    s.setScale(2).setDepth(9).play(anim).refreshBody();
+    this.burst(x, y, { tints: [0xffe14d, 0xffffff], n: 24, speed: 140, life: 800, grav: 0 }); Chip.sfx('star');
+    return s;
+  }
 
   // ------------------------------------------------------------ touching things
   nearestHero(x, y) { let best = null, bd = 1e9; for (const h of this.heroes) { const d = Math.abs(h.x - x) + Math.abs(h.y - y); if (d < bd) { bd = d; best = h; } } return best; }
   solidAt(x, y) { const t = this.layer.getTileAtWorldXY(x, y); return !!(t && t.collideUp); }
   isSafeGround(h) {
-    if (!h.body.blocked.down) return false;
-    for (const dx of [-5, 5]) { const t = this.layer.getTileAtWorldXY(h.x + dx, h.y + 3); if (!t || !t.collideUp || t.index === T.ZAP || t.index === T.SPIKE) return false; }
+    if (!h.onFloor) return false;
+    const g = h.g || 1;
+    for (const dx of [-5, 5]) { const t = this.layer.getTileAtWorldXY(h.x + dx, h.y + 3 * g); if (!t || !(g > 0 ? t.collideUp : t.collideDown) || BAD_FLOOR.includes(t.index)) return false; }
     return true;
   }
   /** Is this hero or friend somewhere that hurts: down a pit, in magma, or standing on an electric or spiky floor? */
@@ -361,16 +465,17 @@ export class Play extends Phaser.Scene {
     if (o.y > this.Hpx + 40) return true;
     const tx = o.x / TS;
     for (const p of this.L.pits) if (tx >= p.x0 && tx < p.x1 && o.y > p.y * TS) return true;
-    const inside = this.layer.getTileAtWorldXY(o.x, o.y - 3);
-    if (inside && inside.index === T.MAGMA) return true;
-    if (floor) { const under = this.layer.getTileAtWorldXY(o.x, o.y + 3); if (under && (under.index === T.ZAP || under.index === T.SPIKE)) return true; }
+    const g = o.g || 1;
+    const inside = this.layer.getTileAtWorldXY(o.x, o.y - 3 * g);
+    if (inside && LIQUID.includes(inside.index)) return true;
+    if (floor) { const under = this.layer.getTileAtWorldXY(o.x, o.y + 3 * g); if (under && BAD_FLOOR.includes(under.index)) return true; }
     return false;
   }
   checkHazards(h) { if (this.inHazard(h, h.onFloor)) this.fallOut(h); }
   heroVsEnemy(h, e) {
     if (e.dead || this.paused) return;
     if (e.stun > 0) { e.hp = 0; e.die(); h.body.setVelocityY(-190); return; }
-    if (h.body.velocity.y > 20 && h.body.bottom <= e.body.top + 12) { e.hit('stomp'); h.body.setVelocityY(h.pad.jump() ? -300 : -210); return; }
+    if (h.g > 0 && h.body.velocity.y > 20 && h.body.bottom <= e.body.top + 12) { e.hit('stomp'); h.body.setVelocityY(h.pad.jump() ? -300 : -210); return; }
     this.hurt(h, e.x);
   }
   heroVsBoss(h) {
@@ -387,6 +492,7 @@ export class Play extends Phaser.Scene {
     } else if (p.kind === 'heart') { if (G.hearts >= 3) return; G.hearts += 1; Chip.sfx('heart'); }
     else if (p.kind === 'key') { G.flags.key = true; Chip.sfx('key'); this.say2('YOU FOUND THE CRYSTAL KEY!', 3); saveGame(); }
     else if (p.kind === 'star') return this.gotStar(p);
+    else if (p.kind === 'item') { if (this.leaving || this.paused) return; const fn = p.fn; this.burst(p.x, p.y, { tints: RAINBOW, n: 30, speed: 160, life: 900, grav: 60 }); p.destroy(); return fn(this); }
     this.burst(p.x, p.y, { tints: [0xffffff, 0x9fe8ff], n: 5, speed: 50, life: 250, grav: 0 });
     p.destroy(); this.hud.refresh();
   }
@@ -421,7 +527,7 @@ export class Play extends Phaser.Scene {
       const p = G.cp || this.spawnAt;
       this.heroes.forEach((h, i) => { h.place(p.x + i * 16, p.y); h.invuln = 2; h.stun = 0; h.body.setVelocity(0, 0); });
       this.orbs.clear(true, true); this.snapFollowers();
-      if (this.boss && this.boss.fight && !this.boss.dead) this.bossReset();
+      if (this.boss && !this.boss.dead && (this.boss.fight || this.bossTries > 0)) this.bossReset();
       this.camT.x = p.x; this.camT.y = p.y - 12;
       G.hearts = 3; this.hud.refresh(); this.leaving = false; this.setPaused(false); cam.fadeIn(300);
     });
@@ -432,20 +538,21 @@ export class Play extends Phaser.Scene {
     this.cameras.main.fadeOut(350);
     this.time.delayedCall(380, () => this.scene.restart({ level, spawn }));
   }
-  swapHero(h) {
-    if (this.paused) return;
-    const list = G.heroes;
+  swapHero(h) { const list = G.heroes; this.pickHero(h, list[(list.indexOf(h.heroId) + 1) % list.length]); }
+  /** Change which hero a player is using (the SWAP button steps to the next one; the number keys and the row of faces pick one). */
+  pickHero(h, next) {
+    if (this.paused || this.leaving || !h || h.heroId === next || !G.heroes.includes(next)) return;
     if (G.players === 1) {
-      const cur = G.active[0], next = list[(list.indexOf(cur) + 1) % list.length];
+      const cur = G.active[0];
       G.active = [next, cur]; h.setHero(next);
       const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setHero(cur);
     } else {
       const other = this.heroes[1 - h.index];
-      const next = list[(list.indexOf(h.heroId) + 1) % list.length];
       if (next === other.heroId) { other.setHero(h.heroId); G.active[other.index] = other.heroId; }
       h.setHero(next); G.active[h.index] = next;
     }
     Chip.sfx('swap'); this.hud.refresh();
+    if (G.heroes.length > 2) this.say2(h.def.name + ': ' + h.def.powerName, 1.2);
     this.burst(h.x, h.y - 14, { tex: 'sparkle', tints: [hex(h.def.light), 0xffffff], n: 8, speed: 70, life: 350, grav: 0 });
   }
 
@@ -468,48 +575,85 @@ export class Play extends Phaser.Scene {
     this.doorParts = null; this.hud.refresh(); this.say2('THE DOOR IS OPEN!');
   }
   bossStart() {
-    const b = this.boss;
-    if (!b || b.fight || b.dead || G.flags.boss || this.leaving) return;
+    const b = this.boss, def = this.bossDef;
+    if (!b || b.fight || b.dead || G.flags.boss || this.leaving || this.dialog.active) return;
     Chip.stop(); this.bossTries += 1;
-    // bring everyone inside. The door stays open: once it is unlocked it never shuts again.
-    const lead = this.heroes.reduce((a, c) => (c.x > a.x ? c : a));
-    this.heroes.forEach((h) => { if (h.x < this.doorAt.x + 30) h.place(lead.x - 10, lead.y); });
-    const lines = this.bossTries > 1 ? [{ who: 'mischief', text: 'Back again, Team Justice? You will NEVER get the Light Star!' }] : [
-      { who: 'mischief', text: 'Hello there.' },
-      { who: 'mischief', text: 'Looking for the Light Star, Team Justice? You will have to get past ME!' },
-      { who: 'water', text: 'Give it back, King Mischief!' },
-    ];
-    this.dialog.say(lines, () => { b.fight = true; Chip.play('boss'); this.hud.setBoss(b.hp, b.maxHp); });
+    // bring everyone inside. The way in stays open: once something is unlocked it never shuts again.
+    const lead = this.heroes.reduce((a, c) => (c.x > a.x ? c : a)), inX = (this.arena[0] + 1) * TS;
+    this.heroes.forEach((h) => { if (h.x < inX) h.place(lead.x - 10, lead.y); });
+    const lines = this.bossTries > 1 ? def.again : def.intro;
+    this.dialog.say(lines, () => { b.fight = true; Chip.play('boss'); this.hud.setBoss(b.hp, b.maxHp, b.c.name, b.c.color, b.c.text); });
   }
-  /** The heroes lost a life in the fight: the king starts again at full strength and waits for them to walk back in. */
+  /** The heroes lost a life in the fight: the boss starts again at full strength and waits for them to walk back in. */
   bossReset() {
     this.boss.reset(); this.hud.setBoss(0, 1);
     this.enemies.getChildren().slice().forEach((e) => { if (e.minion) e.destroy(); });
     if (this.zone) Chip.play(this.zone.music);
   }
-  bossHint() { this.hint('HIS MAGIC SHIELD BLOCKS FIRE!\nBREAK IT WITH WATER!'); }
   bossAngry(b) {
-    this.say2('KING MISCHIEF IS ANGRY!', 2.5);
-    [b.arena.x0 + 60, b.arena.x1 - 60].forEach((x) => { const en = new Enemy(this, x, b.arena.floor - 40, 'imp'); en.isEnemy = true; en.minion = true; this.enemies.add(en); this.burst(x, b.arena.floor - 40, { tints: [0xe62ad9], n: 10 }); });
+    this.say2(b.c.name + ' IS ANGRY!', 2.5);
+    [b.arena.x0 + 60, b.arena.x1 - 60].forEach((x) => { const en = new Enemy(this, x, b.arena.floor - 40, b.c.minion); en.isEnemy = true; en.minion = true; this.enemies.add(en); this.burst(x, b.arena.floor - 40, { tints: [b.c.color], n: 10 }); });
   }
   bossDown(b) {
-    G.flags.boss = true; Chip.stop(); this.hud.setBoss(0, 1);
+    const def = this.bossDef;
+    G.flags.boss = true; Chip.stop(); this.hud.setBoss(0, 1); saveGame();
     this.orbs.clear(true, true);
     this.enemies.getChildren().slice().forEach((e) => { if (!e.dead && Math.abs(e.x - b.x) < 600) e.die(); });
-    for (let i = 0; i < 6; i++) this.time.delayedCall(i * 160, () => { Chip.sfx('explode'); this.burst(b.x + Phaser.Math.Between(-14, 14), b.y - Phaser.Math.Between(4, 40), { tints: [0xe62ad9, 0xffe14d, 0xffffff], n: 14, speed: 130, life: 500 }); });
-    this.time.delayedCall(1100, () => this.dialog.say([
-      { who: 'mischief', text: 'Nooo! My magic shield! This is not over, Team Justice!' },
-    ], () => {
+    for (let i = 0; i < 6; i++) this.time.delayedCall(i * 160, () => { Chip.sfx('explode'); this.burst(b.x + Phaser.Math.Between(-14, 14), b.y - Phaser.Math.Between(4, 40), { tints: [b.c.color, 0xffe14d, 0xffffff], n: 14, speed: 130, life: 500 }); });
+    this.time.delayedCall(1100, () => this.dialog.say(def.defeat, () => {
       this.tweens.add({ targets: b, alpha: 0, y: b.y - 40, duration: 700, onComplete: () => { b.shield.destroy(); b.destroy(); this.boss = null; } });
-      const cx = (b.arena.x0 + b.arena.x1) / 2, s = this.pickups.create(cx, b.arena.floor - 22, 'lightstar', 0);
-      s.kind = 'star'; s.setScale(2).setDepth(9).play('lightstar_glow').refreshBody();
-      this.burst(cx, b.arena.floor - 22, { tints: [0x9fd0ff, 0xffffff], n: 24, speed: 140, life: 800, grav: 0 });
-      Chip.sfx('star'); this.say2('THE LIGHT STAR!', 3);
+      if (this.zone) Chip.play(this.zone.music);
+      def.prize(this, (b.arena.x0 + b.arena.x1) / 2, b.arena.floor);
     }));
   }
+
+  // ------------------------------------------------------------ helpers the stages use to tell their stories
+  /** Which way is down at this spot? Some rooms of the alien ship turn gravity upside down or switch it off. */
+  gravAt(x) { const tx = x / TS, z = this.L.zones.find((q) => tx >= q.x0 && tx < q.x1); return (z && z.grav) || 'down'; }
+  /** Fade out, move the whole team to another spawn point of this level, fade in. That spot becomes the checkpoint. */
+  warpTo(name, done) {
+    if (this.leaving) return;
+    this.leaving = true; this.setPaused(true); Chip.sfx('warp');
+    const cam = this.cameras.main;
+    cam.fadeOut(320);
+    this.time.delayedCall(360, () => {
+      const sp = this.L.spawns[name], p = { x: sp.x * TS + 8, y: sp.y * TS };
+      this.heroes.forEach((h, i) => { h.lifted = false; h.setAlpha(1); h.place(p.x + i * 16, p.y); h.body.setVelocity(0, 0); });
+      this.snapFollowers();
+      this.camT.x = p.x; this.camT.y = p.y - 12; cam.stopFollow(); cam.startFollow(this.camT, true, 0.16, 0.16, 0, 20);
+      this.spawnAt = p; G.cp = { x: p.x, y: p.y }; saveGame();
+      this.flags.forEach((o) => { o.on = false; o.spr.setFrame(0); });
+      this.triggers.forEach((tr) => { if (tr.x < p.x) tr.done = true; });
+      this.leaving = false; this.setPaused(false); this.updateZone(false); cam.fadeIn(320);
+      if (done) this.time.delayedCall(350, () => done(this));
+    });
+  }
+  /** A new hero joins Team Justice for good. With one player, the newest hero steps to the front. */
+  joinHero(...ids) {
+    const fresh = ids.filter((id) => !G.heroes.includes(id));
+    if (!fresh.length) return;
+    G.heroes.push(...fresh);
+    if (G.players === 1) {
+      const cur = G.active[0], h = this.heroes[0];
+      G.active = [fresh[0], cur]; h.setHero(fresh[0]);
+      const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setHero(cur);
+    }
+    Chip.sfx('powerup'); this.hud.refresh(); saveGame();
+    this.heroes.forEach((h) => this.burst(h.x, h.y - 14, { tex: 'sparkle', tints: RAINBOW, n: 16, speed: 110, life: 600, grav: 0 }));
+    this.say2((fresh.length > 1 ? `${fresh.length} NEW HEROES` : HEROES[fresh[0]].name) + ' JOINED TEAM JUSTICE!\n' + (Touch.enabled ? 'SWAP, OR TAP A HERO AT THE TOP' : G.players === 2 ? 'PRESS SWAP TO CHOOSE YOUR HERO' : 'SWAP, OR PRESS A NUMBER KEY, TO CHOOSE'), 4);
+  }
+  /** The end of a stage: a card, then off to the Door World. */
+  win(stage, title, lines) {
+    this.setPaused(true);
+    this.dialog.showCard(title, lines, () => { G.cleared[stage] = true; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); });
+  }
+  /** Rebuild the friends who follow (after picking up or putting down a treasure). */
+  refollow() { this.buildFollowers(); this.snapFollowers(); }
+
   gotStar(p) {
     if (this.leaving) return;
-    p.destroy(); this.setPaused(true);
+    p.destroy(); this.setPaused(true); G.flags.prize = true;
+    G.level = 'return1'; G.cp = null; saveGame(); // quitting now carries on from the walk home, not from a stage with nothing left in it
     this.burst(p.x, p.y, { tints: RAINBOW, n: 30, speed: 160, life: 900, grav: 60 });
     Chip.jingle('clear', () => this.dialog.say([
       { who: 'water', text: 'We got the Light Star back!' },
@@ -531,7 +675,7 @@ export class Play extends Phaser.Scene {
         'The Light Star shines over the kingdom again.',
         `You collected ${G.gems} gems.`,
         'The adventure is not over. Walk into the Door World and choose your next door!',
-      ], () => { G.cleared.stage1 = true; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; saveGame(); this.goto('hub'); })));
+      ], () => { G.cleared.stage1 = true; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); })));
     });
   }
 }

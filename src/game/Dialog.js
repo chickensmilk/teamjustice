@@ -13,6 +13,16 @@ const CAST = {
   dragon: { name: 'DRAGON', color: '#ffc35a', tex: 'dragon', scale: 1 },
   axolotl: { name: 'AXOLOTL', color: '#8fb0ff', tex: 'axolotl', scale: 1 },
   star: { name: '', color: '#9fd0ff', tex: 'lightstar', scale: 2 },
+  alienboss: { name: 'CAPTAIN GRFFBL', color: '#9af07a', tex: 'alienboss', scale: 0.8 },
+  alfred: { name: 'ALFRED', color: '#9af07a', tex: 'alfred', scale: 1 },
+  lala: { name: 'LA LA THE LADYBUG', color: '#ff9a9a', tex: 'lala', scale: 0.8 },
+  wolf: { name: 'WOLF', color: '#c8ccd6', tex: 'wolf', scale: 1 },
+  shadowwolf: { name: 'THE SHADOW WOLF', color: '#c08cff', tex: 'shadowwolf', scale: 0.75 },
+  reporter: { name: 'GALAXY NEWS', color: '#ffe98a', tex: 'reporter', scale: 1 },
+  mayor: { name: 'THE MAYOR', color: '#ffe98a', tex: 'villager', scale: 1, frame: 0 },
+  villager: { name: 'VILLAGER', color: '#c4ecff', tex: 'villager', scale: 1, frame: 1 },
+  beta: { name: 'THE BETA MONSTER', color: '#ff8af0', tex: 'voidling0', scale: 2 },
+  everyone: { name: 'TEAM JUSTICE', color: '#ffd23f', tex: 'emblem', scale: 2 },
 };
 
 export class Dialog {
@@ -40,7 +50,7 @@ export class Dialog {
     const l = this.queue.shift();
     if (!l) { this.show(false); this.active = false; this.scene.setPaused(false); const d = this.done; this.done = null; if (d) d(); return; }
     const hero = HEROES[l.who], c = hero ? { name: hero.name, color: hero.light, tex: 'hero_' + l.who, scale: 1 } : (CAST[l.who] || CAST.sign);
-    this.face.setTexture(c.tex, 0).setScale(c.scale).setFlipX(false);
+    this.face.setTexture(c.tex, c.frame || 0).setScale(c.scale).setFlipX(false);
     this.name.setText(l.name || c.name).setColor(c.color);
     this.full = l.text; this.shown = 0; this.tick = 0; this.text.setText(''); this.more.setVisible(false);
   }
