@@ -72,7 +72,7 @@ function green(b, g, returning) {
   b.ent('pedestal', 29, g - 8, { returning });
   b.ent('guard', 25, g - 5, { returning });
   b.ent('sign', 13, g, { text: returning ? 'THE STAR SHRINE. Climb to the top and put the Light Star back!' : 'THE STAR SHRINE. The Light Star used to shine on top of it.' });
-  if (!returning) b.ent('dog', 29, g).ent('flower', 61, g);
+  if (!returning) b.ent('flower', 61, g);
   b.gemRow(10, g - 1, 3).gemRow(17, g - 4, 2).gemRow(20, g - 6, 2).gemRow(38, g - 1, 5).gemRow(48, g - 2, 5, 2);
 }
 
@@ -82,7 +82,7 @@ function stage1() {
   green(b, g, false);
   b.spawn('start', 4, g);
 
-  // Creature Canyon: jump down the ledges, cats and dogs below, pets locked up at the far end
+  // Creature Canyon (the animal world, the only place with cats and dogs): jump down the ledges, cats and dogs below, pets locked up at the far end
   b.ground(66, 72, 24, 'cheese').ground(72, 78, 28, 'cheese').ground(78, 86, 32, 'cheese').ground(86, 172, 36, 'cheese');
   b.gemRow(67, 21, 3, 1).gemRow(73, 25, 3, 1).gemRow(79, 29, 3, 1);
   b.ent('flag', 90, 36);
@@ -106,31 +106,31 @@ function stage1() {
   b.ground(200, 210, 30, 'egrass').ground(210, 254, 35, 'egrass').surface(210, 254, 35, T.ZAP);
   b.ent('sign', 203, 30, { text: 'POWER PLAINS. The floor is ELECTRIC! Stay on the blocks.' });
   [[212, 29, 3], [218, 27, 3], [224, 29, 3], [230, 27, 4], [237, 28, 3], [243, 30, 3], [249, 28, 3]].forEach(([x, y, w]) => { b.block(x, y, w, 'egrass', 2); b.gemRow(x, y - 2, w); });
-  b.ground(254, 266, 30, 'egrass').ent('blob', 261, 30).gemRow(256, 29, 3);
+  b.ground(254, 266, 30, 'egrass').ent('spark', 261, 30).gemRow(256, 29, 3);
   b.ground(266, 270, 28, 'egrass').ground(270, 274, 26, 'egrass').ground(274, 278, 24, 'egrass').ground(278, 296, 22, 'egrass');
   b.gemRow(267, 27, 2).gemRow(271, 25, 2).gemRow(275, 23, 2);
-  b.ent('cat', 282, 22).ent('blob', 289, 22);
+  b.ent('zapfly', 283, 22).ent('spark', 290, 22);
   b.ground(296, 304, 35, 'egrass').surface(296, 304, 35, T.ZAP).block(298, 22, 3, 'egrass', 2).gemRow(298, 20, 3);
-  b.ground(304, 334, 22, 'egrass').ent('dog', 312, 22).gemRow(316, 21, 2).gemRow(315, 20, 4).gemRow(316, 19, 2).ent('heart', 321, 20).ent('flag', 327, 22);
+  b.ground(304, 334, 22, 'egrass').ent('zapfly', 309, 22).ent('spark', 313, 22).gemRow(316, 21, 2).gemRow(315, 20, 4).gemRow(316, 19, 2).ent('heart', 321, 20).ent('flag', 327, 22);
 
   // Magic Mountain: snow, magma pools, cloud steps, and the crystal key
   b.ground(334, 356, 22, 'ice').pool(346, 349, 22).gemRow(345, 19, 5, 1);
   b.ent('sign', 338, 22, { text: 'MAGIC MOUNTAIN. Jump over the hot magma!' });
   b.ground(356, 362, 20, 'ice').ground(362, 386, 18, 'ice').pool(368, 371, 18).gemRow(367, 15, 5, 1);
-  b.ent('blob', 377, 18);
+  b.ent('sign', 374, 18, { text: "EMBERS are made of fire, so fire can't hurt them. Use WATER GIRL's water!" }).ent('ember', 378, 18);
   b.rect(382, 2, 1, 13, T.MSTONE).ent('firewall', 382, 18, { h: 3 });
-  b.ground(386, 392, 16, 'ice').ground(392, 398, 14, 'ice').ent('cat', 388, 16).ent('cat', 395, 14);
+  b.ground(386, 392, 16, 'ice').ground(392, 398, 14, 'ice').ent('snowy', 389, 16).ent('snowy', 395, 14);
   b.ground(398, 418, 17, 'ice').pool(398, 418, 17);
   [[400, 13], [405, 12], [410, 13], [414, 12]].forEach(([x, y]) => { b.plat(x, y, 2, T.CLOUD); b.gemRow(x, y - 2, 2); });
   b.ground(418, 470, 12, 'ice');
   b.rect(424, 0, 1, 9, T.MSTONE).ent('crate', 424, 12, { h: 3 });
-  b.ent('key', 430, 10).ent('flag', 435, 12).ent('blob', 443, 12).pool(449, 452, 12).gemRow(448, 9, 5, 1).ent('cat', 457, 12).ent('heart', 462, 10);
+  b.ent('key', 430, 10).ent('flag', 435, 12).ent('ember', 443, 12).pool(449, 452, 12).gemRow(448, 9, 5, 1).ent('snowy', 458, 12).ent('heart', 462, 10);
 
   // Mt. Mischief: dark rock, rain, and the king's lair
   b.ground(470, 500, 12, 'dark').pit(486, 490, 12).gemRow(485, 9, 6, 2);
-  b.ent('dog', 477, 12).ent('cat', 495, 12);
+  b.ent('imp', 477, 12).ent('bat', 481, 12).ent('bat', 495, 12);
   b.ground(500, 504, 10, 'dark').ground(504, 508, 8, 'dark').ground(508, 526, 8, 'dark');
-  b.ent('dog', 511, 8);
+  b.ent('imp', 511, 8);
   b.rect(515, 0, 1, 5, T.DARK).ent('crate', 515, 8, { h: 3 });
   b.rect(520, 0, 1, 5, T.DARK).ent('firewall', 520, 8, { h: 3 });
   b.ground(526, 530, 10, 'dark').ground(530, 584, 12, 'dark');
@@ -140,7 +140,6 @@ function stage1() {
   b.rect(578, 0, 6, 12, T.DARK);
   b.plat(549, 9, 4).plat(567, 9, 4).plat(558, 6, 4);
   b.ent('boss', 561, 9, { arena: [544, 578, 12] });
-  b.ent('trigger', 548, 12, { fn: (sc) => sc.bossStart() });
 
   b.zone(0, 64, { bg: 'village', music: 'village', title: 'THE VILLAGE' });
   b.zone(64, 198, { bg: 'canyon', music: 'canyon', title: 'CREATURE CANYON', sub: 'WELCOME TO' });

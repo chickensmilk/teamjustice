@@ -6,7 +6,8 @@ import { T, SOLID, ONEWAY, BG } from '../gfx/tiles.js';
 import { Chip } from '../audio/chip.js';
 import { makePads } from '../game/input.js';
 import { Hero } from '../game/Hero.js';
-import { Enemy, Boss } from '../game/Enemy.js';
+import { Enemy, Boss, KINDS } from '../game/Enemy.js';
+import { Buddy } from '../game/Buddy.js';
 import { Hud } from '../game/Hud.js';
 import { Dialog } from '../game/Dialog.js';
 import { label, W, H, hex } from '../game/ui.js';
@@ -24,8 +25,10 @@ export class Play extends Phaser.Scene {
   create() {
     const L = this.L = LEVELS[this.levelId]();
     this.paused = false; this.leaving = false; this.heroes = []; this.followers = []; this.interacts = []; this.triggers = [];
-    this.touches = []; this.signs = []; this.flags = []; this.zone = null; this.bgSets = {}; this.boss = null; this.gate = [];
+    this.touches = []; this.signs = []; this.flags = []; this.zone = null; this.bgSets = {}; this.boss = null; this.bossTries = 0;
     Touch.clear(); Touch.setGo(false); Touch.setPlay(true);
+    // this scene object is used again for every level, so forget what the last level left behind
+    this.pedestal = null; this.guard = null; this.doorParts = null; this.doorAt = null; this.arena = null; this.weather = null; this.nearDoor = null; this.starPlaced = false;
     this.hintT = 0; this.toastT = 0; this.readDiary = false; this.t = 0;
     this.Wpx = L.w * TS; this.Hpx = L.h * TS;
 
@@ -37,7 +40,7 @@ export class Play extends Phaser.Scene {
     this.physics.world.setBounds(0, -400, this.Wpx, this.Hpx + 900);
 
     this.solids = this.physics.add.staticGroup(); this.fires = this.physics.add.staticGroup(); this.pickups = this.physics.add.staticGroup();
-    this.enemies = this.add.group(); this.shots = this.add.group(); this.orbs = this.add.group();
+    this.enemies = this.add.group(); this.shots = this.add.group(); this.orbs = this.add.group(); this.buddies = this.add.group();
     L.ents.forEach((e) => this.spawnEnt(e));
 
     // heroes
@@ -46,7 +49,7 @@ export class Play extends Phaser.Scene {
     this.spawnAt = sp;
     for (let i = 0; i < G.players; i++) {
       const h = new Hero(this, sp.x + i * 18, sp.y, G.active[i], input.pads[i], i);
-      h.isHero = true; h.hist = [];
+      h.isHero = true;
       this.heroes.push(h);
     }
     this.buildFollowers();
@@ -54,6 +57,8 @@ export class Play extends Phaser.Scene {
     const ph = this.physics;
     ph.add.collider(this.heroes, this.layer);
     ph.add.collider(this.heroes, this.solids, (a, b) => { const [h, s] = who(a, b, 'isHero'); if (s.kind === 'spiky') this.tryDoor(); });
+    ph.add.collider(this.buddies, this.layer);
+    ph.add.collider(this.buddies, this.solids);
     ph.add.collider(this.enemies, this.layer);
     ph.add.collider(this.enemies, this.solids);
     ph.add.collider(this.shots, this.layer, (a, b) => this.popShot(a.isShot ? a : b));
@@ -99,12 +104,12 @@ export class Play extends Phaser.Scene {
   spawnEnt(e) {
     const x = e.x * TS + 8, y = e.y * TS;
     const stack = (group, tex, n, each) => { const out = []; for (let i = 0; i < n; i++) { const s = group.create(x, y - 8 - i * TS, tex); s.setDepth(8); each(s); out.push(s); } return out; };
+    if (KINDS[e.type]) { const en = new Enemy(this, x, y, e.type); en.isEnemy = true; this.enemies.add(en); return; }
     switch (e.type) {
       case 'gem': { const g = this.pickups.create(x, y + 8, 'gem'); g.kind = 'gem'; g.setDepth(9).play({ key: 'gem_spin', startFrame: Math.floor(e.x) % 2 }); break; }
       case 'heart': { const h = this.pickups.create(x, y + 8, 'heart', 0); h.kind = 'heart'; h.setScale(2).setDepth(9).refreshBody(); break; }
       case 'key': { if (G.flags.key) break; const k = this.pickups.create(x, y + 6, 'key'); k.kind = 'key'; k.setDepth(9); break; }
       case 'flag': this.flags.push({ x, y, on: false, spr: this.add.image(x, y, 'flag', 0).setOrigin(0.5, 1).setDepth(7) }); break;
-      case 'dog': case 'cat': case 'blob': { const en = new Enemy(this, x, y, e.type); en.isEnemy = true; this.enemies.add(en); break; }
       case 'crate': stack(this.solids, 'crate', e.h || 1, (s) => { s.burn = true; s.kind = 'crate'; }); break;
       case 'firewall': stack(this.fires, 'firewall', e.h || 1, (s) => { s.play({ key: 'fire_burn', startFrame: Math.floor(Math.random() * 2) }); s.body.setSize(8, 16).setOffset(4, 0); }); break;
       case 'spikydoor': if (!G.flags.door) this.doorParts = stack(this.solids, 'spikydoor', e.h || 3, (s) => { s.kind = 'spiky'; }); this.doorAt = { x, y, h: e.h || 3 }; break;
@@ -130,14 +135,17 @@ export class Play extends Phaser.Scene {
   buildFollowers() {
     this.followers.forEach((f) => f.spr.destroy());
     this.followers = [];
-    const add = (spr, kind, owner, delay) => this.followers.push({ spr: spr.setOrigin(0.5, 1).setDepth(17), kind, owner, delay, lx: 0 });
-    const h0 = this.heroes[0], h1 = this.heroes[1] || h0;
-    if (G.players === 1) add(this.add.sprite(h0.x - 16, h0.y, 'hero_' + G.active[1], 0), 'hero', h0, 9);
+    const h0 = this.heroes[0], h1 = this.heroes[1] || h0, one = G.players === 1;
+    // friends on the ground run and jump with bodies of their own
+    const walker = (owner, kind, tex, gap) => { const s = new Buddy(this, owner, kind, tex, gap); this.buddies.add(s); this.followers.push({ spr: s, kind, owner }); return s; };
+    // friends in the air glide along beside their hero
+    const flyer = (owner, kind, spr, off, up, bob) => this.followers.push({ spr: spr.setOrigin(0.5, 1).setDepth(17), kind, owner, off, up, bob });
+    if (one) walker(h0, 'hero', 'hero_' + G.active[1], 20).setHero(G.active[1]);
     if (hasPets()) {
-      add(this.add.sprite(h0.x - 26, h0.y - 20, 'dragon', 0).play('dragon_fly'), 'dragon', h0, G.players === 1 ? 20 : 10);
-      add(this.add.sprite(h1.x - 34, h1.y, 'axolotl', 0).play('axolotl_walk'), 'axolotl', h1, G.players === 1 ? 30 : 10);
+      flyer(h0, 'dragon', this.add.sprite(h0.x - 26, h0.y - 24, 'dragon', 0).play('dragon_fly'), 28, 24, 5);
+      walker(h1, 'axolotl', 'axolotl', one ? 38 : 22).play('axolotl_walk');
     }
-    if (this.L.star && !this.starPlaced) add(this.add.sprite(h0.x - 20, h0.y - 30, 'lightstar', 0).play('lightstar_glow').setScale(1.5), 'star', h0, G.players === 1 ? 14 : 6);
+    if (this.L.star && !this.starPlaced) flyer(h0, 'star', this.add.sprite(h0.x - 14, h0.y - 34, 'lightstar', 0).play('lightstar_glow').setScale(1.5), 14, 34, 4);
   }
 
   // ------------------------------------------------------------ every frame
@@ -156,7 +164,7 @@ export class Play extends Phaser.Scene {
       this.updateShots(dt);
       this.updateWorld(dt);
       if (G.players === 2) this.keepTogether();
-    }
+    } else heroes.forEach((h) => { h.rest(dt); this.checkHazards(h); }); // the story is talking: everyone lands and waits
     this.updateFollowers(dt);
     // camera target
     const h0 = heroes[0], h1 = heroes[1];
@@ -199,31 +207,24 @@ export class Play extends Phaser.Scene {
     this.prompt.setVisible(!!door);
     if (door) this.prompt.setText(door.prompt + (Touch.enabled ? '\nTAP GO' : '\n▼')).setPosition(door.x, door.y - 40 + Math.sin(this.t * 6) * 2);
     this.nearDoor = door; Touch.setGo(!!door);
-    // gems that were dropped by creatures fall and then wait
+    if (this.boss && this.arena && heroes.some((h) => h.x >= (this.arena[0] + 4) * TS)) this.bossStart();
     if (this.guard) this.guard.setFlipX(heroes[0].x < this.guard.x);
   }
   interact() { if (this.nearDoor && !this.paused && !this.leaving) { Chip.sfx('door'); this.nearDoor.fn(this); } }
 
   updateFollowers(dt) {
-    for (const h of this.heroes) {
-      const l = h.hist[h.hist.length - 1];
-      if (!l || Math.abs(l.x - h.x) + Math.abs(l.y - h.y) > 2) { h.hist.push({ x: h.x, y: h.y, f: h.flipX }); if (h.hist.length > 90) h.hist.shift(); }
-    }
     for (const f of this.followers) {
-      const hist = f.owner.hist, p = hist[hist.length - 1 - f.delay];
-      const s = f.spr;
-      if (p) {
-        const moved = Math.abs(p.x - s.x) > 0.5 || (f.kind === 'hero' || f.kind === 'axolotl' ? Math.abs(p.y - s.y) > 0.5 : false);
-        const fly = f.kind === 'dragon' ? -22 + Math.sin(this.t * 5) * 3 : f.kind === 'star' ? -30 + Math.sin(this.t * 4) * 4 : 0;
-        s.setPosition(p.x, p.y + fly).setFlipX(p.f);
-        if (f.kind === 'hero') s.play(G.active[1] + (moved ? '_walk' : '_idle'), true);
-        if (f.kind === 'axolotl') { if (moved) s.anims.resume(); else s.anims.pause(); }
-      }
+      const s = f.spr, o = f.owner;
+      if (s.tick) { s.tick(dt); continue; }
+      const [tx, ty] = this.hoverSpot(f), k = 1 - Math.exp(-dt * 6);
+      if (Math.abs(tx - s.x) + Math.abs(ty - s.y) > 260) s.setPosition(tx, ty);
+      else s.setPosition(s.x + (tx - s.x) * k, s.y + (ty - s.y) * k);
+      s.setFlipX(Math.abs(tx - s.x) > 6 ? tx < s.x : o.flipX);
     }
   }
+  hoverSpot(f) { const o = f.owner; return [o.x - o.facing * f.off, o.y - f.up + Math.sin(this.t * f.bob) * 3]; }
   snapFollowers() {
-    this.heroes.forEach((h) => { h.hist = []; });
-    this.followers.forEach((f, i) => f.spr.setPosition(f.owner.x - 14 - i * 8, f.owner.y - (f.kind === 'dragon' ? 22 : f.kind === 'star' ? 30 : 0)));
+    this.followers.forEach((f) => { if (f.spr.warp) f.spr.warp(f.owner.x - 10, f.owner.y); else f.spr.setPosition(...this.hoverSpot(f)); });
   }
 
   updateShots(dt) {
@@ -239,7 +240,7 @@ export class Play extends Phaser.Scene {
     const [a, b] = this.heroes;
     if (Math.abs(a.x - b.x) > 330 || Math.abs(a.y - b.y) > 240) {
       const back = a.x < b.x ? a : b, front = back === a ? b : a;
-      back.place(front.safe.x, front.safe.y); back.invuln = 1.2; back.hist = [];
+      back.place(front.safe.x, front.safe.y); back.invuln = 1.2;
       Chip.sfx('pop'); this.burst(back.x, back.y - 12, { tints: [0x9fe8ff, 0xffffff], n: 12, speed: 80, life: 400, grav: 0 });
     }
   }
@@ -282,7 +283,12 @@ export class Play extends Phaser.Scene {
   }
   say2(text, secs = 2) { this.toast.setText(text).setVisible(true); this.toastT = secs; }
   say1(whoId, text) { if (!this.dialog.active) this.dialog.say([{ who: whoId, text }]); }
-  setPaused(v) { this.paused = v; if (v) this.physics.pause(); else this.physics.resume(); }
+  /** Stops the action while the story talks. Bodies keep moving, so anyone in the air still lands. */
+  setPaused(v) {
+    this.paused = v;
+    if (v) { this.shots.getChildren().slice().forEach((s) => this.popShot(s)); this.orbs.getChildren().slice().forEach((o) => this.popOrb(o)); }
+  }
+  hint(text) { if (this.hintT <= 0) { this.hintT = 4; this.say2(text, 3.5); } }
 
   // ------------------------------------------------------------ effects
   burst(x, y, o = {}) {
@@ -350,14 +356,17 @@ export class Play extends Phaser.Scene {
     for (const dx of [-5, 5]) { const t = this.layer.getTileAtWorldXY(h.x + dx, h.y + 3); if (!t || !t.collideUp || t.index === T.ZAP || t.index === T.SPIKE) return false; }
     return true;
   }
-  checkHazards(h) {
-    if (h.y > this.Hpx + 60) return this.fallOut(h);
-    const tx = h.x / TS;
-    for (const p of this.L.pits) if (tx >= p.x0 && tx < p.x1 && h.y > p.y * TS) return this.fallOut(h);
-    const inside = this.layer.getTileAtWorldXY(h.x, h.y - 3);
-    if (inside && inside.index === T.MAGMA) return this.fallOut(h);
-    if (h.onFloor) { const under = this.layer.getTileAtWorldXY(h.x, h.y + 3); if (under && (under.index === T.ZAP || under.index === T.SPIKE)) return this.fallOut(h); }
+  /** Is this hero or friend somewhere that hurts: down a pit, in magma, or standing on an electric or spiky floor? */
+  inHazard(o, floor) {
+    if (o.y > this.Hpx + 40) return true;
+    const tx = o.x / TS;
+    for (const p of this.L.pits) if (tx >= p.x0 && tx < p.x1 && o.y > p.y * TS) return true;
+    const inside = this.layer.getTileAtWorldXY(o.x, o.y - 3);
+    if (inside && inside.index === T.MAGMA) return true;
+    if (floor) { const under = this.layer.getTileAtWorldXY(o.x, o.y + 3); if (under && (under.index === T.ZAP || under.index === T.SPIKE)) return true; }
+    return false;
   }
+  checkHazards(h) { if (this.inHazard(h, h.onFloor)) this.fallOut(h); }
   heroVsEnemy(h, e) {
     if (e.dead || this.paused) return;
     if (e.stun > 0) { e.hp = 0; e.die(); h.body.setVelocityY(-190); return; }
@@ -389,10 +398,11 @@ export class Play extends Phaser.Scene {
     if (G.hearts <= 0) this.loseLife();
   }
   fallOut(h) {
-    if (this.paused || this.leaving) return;
+    if (this.leaving) return;
+    if (this.paused) { h.place(h.safe.x, h.safe.y); return; } // not the player's fault: just put them back
     G.hearts -= 1; Chip.sfx('hurt'); this.cameras.main.shake(120, 0.008); this.hud.refresh();
     if (G.hearts <= 0) return this.loseLife();
-    h.place(h.safe.x, h.safe.y); h.invuln = 1.7; h.stun = 0.25; h.hist = [];
+    h.place(h.safe.x, h.safe.y); h.invuln = 1.7; h.stun = 0.25;
     this.burst(h.x, h.y - 12, { tints: [0xffffff], n: 8, speed: 70, life: 300, grav: 0 });
   }
   loseLife() {
@@ -411,6 +421,7 @@ export class Play extends Phaser.Scene {
       const p = G.cp || this.spawnAt;
       this.heroes.forEach((h, i) => { h.place(p.x + i * 16, p.y); h.invuln = 2; h.stun = 0; h.body.setVelocity(0, 0); });
       this.orbs.clear(true, true); this.snapFollowers();
+      if (this.boss && this.boss.fight && !this.boss.dead) this.bossReset();
       this.camT.x = p.x; this.camT.y = p.y - 12;
       G.hearts = 3; this.hud.refresh(); this.leaving = false; this.setPaused(false); cam.fadeIn(300);
     });
@@ -427,7 +438,7 @@ export class Play extends Phaser.Scene {
     if (G.players === 1) {
       const cur = G.active[0], next = list[(list.indexOf(cur) + 1) % list.length];
       G.active = [next, cur]; h.setHero(next);
-      const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setTexture('hero_' + cur, 0);
+      const f = this.followers.find((q) => q.kind === 'hero'); if (f) f.spr.setHero(cur);
     } else {
       const other = this.heroes[1 - h.index];
       const next = list[(list.indexOf(h.heroId) + 1) % list.length];
@@ -458,22 +469,28 @@ export class Play extends Phaser.Scene {
   }
   bossStart() {
     const b = this.boss;
-    if (!b || b.fight || G.flags.boss) return;
-    Chip.stop();
-    // everyone inside, then the door slams shut
+    if (!b || b.fight || b.dead || G.flags.boss || this.leaving) return;
+    Chip.stop(); this.bossTries += 1;
+    // bring everyone inside. The door stays open: once it is unlocked it never shuts again.
     const lead = this.heroes.reduce((a, c) => (c.x > a.x ? c : a));
-    this.heroes.forEach((h) => { if (h.x < this.doorAt.x + 30) { h.place(lead.x - 10, lead.y); h.hist = []; } });
-    for (let i = 0; i < this.doorAt.h; i++) { const s = this.solids.create(this.doorAt.x, this.doorAt.y - 8 - i * TS, 'spikydoor'); s.setDepth(8); s.kind = 'wall'; this.gate.push(s); }
-    this.dialog.say([
+    this.heroes.forEach((h) => { if (h.x < this.doorAt.x + 30) h.place(lead.x - 10, lead.y); });
+    const lines = this.bossTries > 1 ? [{ who: 'mischief', text: 'Back again, Team Justice? You will NEVER get the Light Star!' }] : [
       { who: 'mischief', text: 'Hello there.' },
       { who: 'mischief', text: 'Looking for the Light Star, Team Justice? You will have to get past ME!' },
       { who: 'water', text: 'Give it back, King Mischief!' },
-    ], () => { b.fight = true; Chip.play('boss'); this.hud.setBoss(b.hp, b.maxHp); });
+    ];
+    this.dialog.say(lines, () => { b.fight = true; Chip.play('boss'); this.hud.setBoss(b.hp, b.maxHp); });
   }
-  bossHint() { if (this.hintT <= 0) { this.hintT = 4; this.say2('HIS MAGIC SHIELD BLOCKS FIRE!\nBREAK IT WITH WATER!', 3.5); } }
+  /** The heroes lost a life in the fight: the king starts again at full strength and waits for them to walk back in. */
+  bossReset() {
+    this.boss.reset(); this.hud.setBoss(0, 1);
+    this.enemies.getChildren().slice().forEach((e) => { if (e.minion) e.destroy(); });
+    if (this.zone) Chip.play(this.zone.music);
+  }
+  bossHint() { this.hint('HIS MAGIC SHIELD BLOCKS FIRE!\nBREAK IT WITH WATER!'); }
   bossAngry(b) {
     this.say2('KING MISCHIEF IS ANGRY!', 2.5);
-    [b.arena.x0 + 60, b.arena.x1 - 60].forEach((x) => { const en = new Enemy(this, x, b.arena.floor - 40, 'dog'); en.isEnemy = true; this.enemies.add(en); this.burst(x, b.arena.floor - 40, { tints: [0xe62ad9], n: 10 }); });
+    [b.arena.x0 + 60, b.arena.x1 - 60].forEach((x) => { const en = new Enemy(this, x, b.arena.floor - 40, 'imp'); en.isEnemy = true; en.minion = true; this.enemies.add(en); this.burst(x, b.arena.floor - 40, { tints: [0xe62ad9], n: 10 }); });
   }
   bossDown(b) {
     G.flags.boss = true; Chip.stop(); this.hud.setBoss(0, 1);

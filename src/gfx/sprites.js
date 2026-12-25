@@ -57,6 +57,66 @@ function axolotl(f) {
   p.set(20, 6, INK); p.set(23, 7, INK); p.line(21, 9, 23, 9, INK);
   return p.outline('#101a50');
 }
+// ---- creatures of the other worlds (cats and dogs live only in Creature Canyon)
+function spark(f) { // Power Plains: a crackling ball of lightning that zips at you
+  const p = new PX(24, 20), C = '#ffd23f', S = '#e0920f', L = '#fff7b8';
+  const pts = f
+    ? [[12, 1], [15, 6], [21, 3], [19, 9], [23, 13], [17, 13], [15, 17], [11, 14], [5, 16], [7, 10], [1, 8], [8, 6]]
+    : [[11, 0], [14, 6], [19, 2], [18, 9], [22, 14], [16, 13], [13, 17], [10, 14], [3, 15], [6, 10], [2, 5], [9, 6]];
+  p.poly(pts, C); p.ell(12, 10, 6, 5, C); p.ell(12, 13, 5, 2, S); p.ell(10, 7, 3, 1.5, L);
+  p.rect(12, 8, 2, 3, '#ffffff'); p.rect(16, 8, 2, 3, '#ffffff'); p.set(13, 10, INK); p.set(17, 10, INK);
+  p.line(11, 6, 14, 7, INK); p.line(15, 7, 18, 6, INK); p.line(13, 13, 16, 13, INK);
+  p.rect(8 + f, 18, 3, 1, S); p.rect(14 - f, 18, 3, 1, S);
+  return p.outline('#6a3d00');
+}
+function zapfly(f) { // Power Plains: an electric bug that hovers in the air
+  const p = new PX(22, 18), C = '#35c4e0', S = '#1a86a8', L = '#b8f4ff', WG = '#ecffff';
+  if (f) { p.ell(7, 3, 4, 2.5, WG); p.ell(14, 3, 4, 2.5, WG); } else { p.ell(5, 7, 4.5, 2, WG); p.ell(16, 7, 4.5, 2, WG); }
+  p.ell(11, 11, 6, 5, C); p.ell(11, 14, 5, 2, S); p.ell(8, 9, 2, 1.5, L);
+  p.line(5, 12, 8, 11, '#ffd23f'); p.line(8, 11, 10, 13, '#ffd23f'); p.line(10, 13, 13, 12, '#ffd23f');
+  p.rect(12, 8, 2, 3, '#ffffff'); p.rect(15, 8, 2, 3, '#ffffff'); p.set(13, 10, INK); p.set(16, 10, INK);
+  p.line(6, 15, 4, 17, '#ffd23f');
+  return p.outline('#0c3a4a');
+}
+function ember(f) { // Magic Mountain: a blob of living lava. Fire can't hurt it.
+  const p = new PX(24, 22), C = '#ff5a1a', S = '#c4260a', L = '#ffa82e', Y = '#ffe14d';
+  p.poly([[8, 9], [12, f ? 0 : 2], [16, 9]], C); p.poly([[4, 11], [6, 4 + f], [10, 9]], C); p.poly([[14, 9], [18, 5 - f], [20, 11]], C);
+  p.set(12, f ? 3 : 4, Y); p.set(12, f ? 4 : 5, Y);
+  p.ell(12, 14, 9, 6.5, C); p.ell(12, 17, 8, 3.5, S); p.ell(10, 12, 4, 2.5, L); p.ell(9, 11, 1.5, 1, Y);
+  p.rect(12, 12, 2, 3, INK); p.rect(17, 12, 2, 3, INK); p.set(12, 12, '#ffffff'); p.set(17, 12, '#ffffff');
+  p.line(13, 17, 17, 17, INK); p.set(13, 16, INK); p.set(17, 16, INK);
+  return p.outline('#5a0f00');
+}
+function snowy(f) { // Magic Mountain: a grumpy rolling snowball. Fire melts it fast.
+  const p = new PX(24, 22), C = '#f4fbff', S = '#b0d0ec', I = '#6fc8ff';
+  p.poly([[9, 6], [11, f], [13, 6]], I); p.poly([[14, 6], [18, 1 + f], [18, 8]], I); p.poly([[4, 9], [4, 3 + f], [9, 7]], I);
+  p.ell(12, 13, 9, 7.5 - f * 0.5, C); p.ell(12, 17, 8, 3.5, S); p.ell(8, 10, 3, 2, '#ffffff');
+  p.rect(12, 11, 2, 3, INK); p.rect(17, 11, 2, 3, INK); p.line(11, 9, 14, 10, INK); p.line(16, 10, 19, 9, INK);
+  p.line(13, 16, 15, 15, INK); p.line(15, 15, 18, 16, INK);
+  p.rect(6 + f * 2, 20, 4, 1, S); p.rect(14 - f * 2, 20, 4, 1, S);
+  return p.outline('#3a6a9a');
+}
+function bat(f) { // Mt. Mischief: swoops down at heroes
+  const p = new PX(26, 18), C = '#5a3484', S = '#3a2060', L = '#8a5cc0';
+  if (f) { p.poly([[10, 9], [1, 2], [2, 8], [5, 7], [7, 11]], C); p.poly([[16, 9], [25, 2], [24, 8], [21, 7], [19, 11]], C); }
+  else { p.poly([[10, 9], [1, 12], [3, 16], [6, 12], [9, 13]], C); p.poly([[16, 9], [25, 12], [23, 16], [20, 12], [17, 13]], C); }
+  p.poly([[9, 6], [10, 2], [12, 6]], S); p.poly([[14, 6], [16, 2], [17, 6]], S);
+  p.ell(13, 10, 4.5, 5, S); p.ell(12, 8, 2.5, 1.5, L);
+  p.rect(11, 9, 2, 2, '#ff3b3b'); p.rect(15, 9, 2, 2, '#ff3b3b');
+  p.set(12, 13, '#ffffff'); p.set(15, 13, '#ffffff');
+  return p.outline('#12081e');
+}
+function imp(f) { // Mt. Mischief: the king's little helpers, in pointy hats like his robe
+  const p = new PX(22, 24), R = '#32204f', R2 = '#4b2f78', T = '#a03fe0', SK = '#9ad06a';
+  p.poly([[6, 9], [11, 0], [16, 9]], R); p.set(11, 1, '#ffe14d'); p.rect(5, 9, 13, 2, T);
+  p.poly([[7, 12], [2, 10], [7, 14]], SK); p.poly([[16, 12], [20, 10], [16, 14]], SK);
+  p.rect(7, 11, 10, 6, SK);
+  p.rect(11, 12, 2, 2, '#ff3b3b'); p.rect(15, 12, 2, 2, '#ff3b3b'); p.line(10, 11, 13, 12, INK); p.line(14, 12, 17, 11, INK);
+  p.line(11, 15, 15, 15, INK); p.set(12, 16, '#ffffff'); p.set(15, 16, '#ffffff');
+  p.poly([[6, 17], [16, 17], [18, 22], [4, 22]], R2); p.rect(10, 17, 2, 5, T);
+  if (f) { p.rect(5, 22, 4, 2, R); p.rect(13, 22, 4, 2, R); } else { p.rect(7, 22, 4, 2, R); p.rect(11, 22, 4, 2, R); }
+  return p.outline('#0a0614');
+}
 function mischief(f) {
   // King Mischief: dark wizard king with horns, a crown and purple fire in his hands.
   const p = new PX(40, 46), R = '#1d1230', R2 = '#32204f', T = '#a03fe0', G = '#f2c230';
@@ -288,6 +348,7 @@ export function makeSpriteTextures(scene) {
   sheet(scene, 'dog', [dog(0), dog(1)]);
   sheet(scene, 'cat', [cat(0), cat(1)]);
   sheet(scene, 'blob', [blob(0), blob(1)]);
+  [['spark', spark], ['zapfly', zapfly], ['ember', ember], ['snowy', snowy], ['bat', bat], ['imp', imp]].forEach(([k, fn]) => sheet(scene, k, [fn(0), fn(1)]));
   sheet(scene, 'dragon', [dragon(0), dragon(1)]);
   sheet(scene, 'axolotl', [axolotl(0), axolotl(1)]);
   sheet(scene, 'mischief', [mischief(0), mischief(1)]);
@@ -326,5 +387,6 @@ export function makeSpriteTextures(scene) {
 
   const a = (key, tex, rate = 6) => scene.anims.create({ key, frames: [{ key: tex, frame: 0 }, { key: tex, frame: 1 }], frameRate: rate, repeat: -1 });
   a('dog_walk', 'dog', 8); a('cat_walk', 'cat', 9); a('blob_walk', 'blob', 3); a('dragon_fly', 'dragon', 6); a('axolotl_walk', 'axolotl', 5);
+  a('spark_walk', 'spark', 12); a('zapfly_fly', 'zapfly', 14); a('ember_walk', 'ember', 5); a('snowy_walk', 'snowy', 7); a('bat_fly', 'bat', 9); a('imp_walk', 'imp', 8);
   a('mischief_idle', 'mischief', 6); a('gem_spin', 'gem', 4); a('fireball_fly', 'fireball', 14); a('orb_fly', 'orb', 12); a('lightstar_glow', 'lightstar', 5);
 }

@@ -68,13 +68,15 @@ function build() {
   paintMute();
   const full = $('t-full'), doc = document.documentElement;
   if (!doc.requestFullscreen) full.style.display = 'none';
-  full.addEventListener('pointerdown', async (e) => {
+  full.addEventListener('pointerup', async (e) => { // browsers only allow full screen when the finger lifts
     stop(e);
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else { await doc.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {}); }
     } catch (x) { /* not allowed on this device: nothing to do */ }
   });
+  // holding a button down must never turn into a text selection, a menu or a magnifier
+  root.addEventListener('touchstart', stop, { passive: false });
   // stop the page from scrolling, zooming or showing menus while playing
   ['contextmenu', 'gesturestart', 'dblclick'].forEach((n) => document.addEventListener(n, stop, { passive: false }));
   document.addEventListener('touchmove', stop, { passive: false });
