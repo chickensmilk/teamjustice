@@ -1,5 +1,7 @@
-// Keyboard controls. One player may use either side of the keyboard; two players split it.
+// Controls. One player may use either side of the keyboard; two players split it.
+// On a phone or tablet the on-screen buttons (touch.js) drive player one as well.
 import Phaser from 'phaser';
+import { Touch } from './touch.js';
 
 const K = Phaser.Input.Keyboard.KeyCodes;
 const ONE = [{
@@ -11,25 +13,29 @@ const TWO = [
   { left: [K.A], right: [K.D], down: [K.S], jump: [K.W], power: [K.F, K.G], swap: [K.Q, K.E] },
 ];
 export const HELP = {
-  1: { move: 'ARROW KEYS', jump: 'SPACE', power: 'X', swap: 'C', down: 'DOWN ARROW' },
-  2: [{ move: 'ARROW KEYS', jump: 'UP', power: 'ENTER', swap: '/', down: 'DOWN' }, { move: 'A and D', jump: 'W', power: 'F', swap: 'Q', down: 'S' }],
+  1: { move: 'the ARROW KEYS', jump: 'SPACE', power: 'X', swap: 'C', down: 'the DOWN ARROW' },
+  2: [{ move: 'the ARROW KEYS', jump: 'UP', power: 'ENTER', swap: '/', down: 'DOWN' }, { move: 'A and D', jump: 'W', power: 'F', swap: 'Q', down: 'S' }],
+  touch: { move: 'the ARROW buttons', jump: 'the JUMP button', power: 'the POWER button', swap: 'the SWAP button', down: 'the GO button' },
 };
 
 export function makePads(scene, players) {
   const kb = scene.input.keyboard;
-  const cache = {};
-  const key = (c) => (cache[c] ||= kb.addKey(c));
+  const key = (c) => kb.addKey(c);
   const just = (keys) => keys.map((k) => Phaser.Input.Keyboard.JustDown(k)).some(Boolean);
   const held = (keys) => keys.some((k) => k.isDown);
-  const pads = (players === 2 ? TWO : ONE).map((m) => {
-    const k = {};
+  const pads = (players === 2 ? TWO : ONE).map((m, i) => {
+    const k = {}, t = i === 0; // the touch buttons belong to player one
     for (const n of Object.keys(m)) k[n] = m[n].map(key);
+    const tap = (name) => t && Touch.just(name);
     return {
-      left: () => held(k.left), right: () => held(k.right), jump: () => held(k.jump),
-      jumpJust: () => just(k.jump), powerJust: () => just(k.power), swapJust: () => just(k.swap), downJust: () => just(k.down),
+      left: () => held(k.left) || (t && Touch.left), right: () => held(k.right) || (t && Touch.right), jump: () => held(k.jump) || (t && Touch.jump),
+      jumpJust: () => { const a = just(k.jump), b = tap('jump'); return a || b; },
+      powerJust: () => { const a = just(k.power), b = tap('power'); return a || b; },
+      swapJust: () => { const a = just(k.swap), b = tap('swap'); return a || b; },
+      downJust: () => { const a = just(k.down), b = tap('down'); return a || b; },
     };
   });
-  // keys that move a conversation along
+  // keys and buttons that move a conversation along (only ask while one is showing: asking uses the press up)
   const ok = [K.SPACE, K.ENTER, K.X, K.Z, K.F].map(key);
-  return { pads, okJust: () => just(ok) };
+  return { pads, okJust: () => { const a = just(ok), b = Touch.just('jump'), c = Touch.just('power'); return a || b || c; } };
 }

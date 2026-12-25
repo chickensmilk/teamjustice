@@ -2,6 +2,7 @@
 import { HEROES } from '../gfx/heroes.js';
 import { Chip } from '../audio/chip.js';
 import { label, W, H } from './ui.js';
+import { Touch } from './touch.js';
 
 // People who talk but aren't heroes.
 const CAST = {
@@ -53,7 +54,7 @@ export class Dialog {
     items.push(g, sc.add.image(W / 2, 30, 'emblem', 0).setScale(2).setScrollFactor(0).setDepth(961));
     items.push(label(sc, W / 2, 50, title, { ox: 0.5, color, depth: 961, align: 'center', wrap: W - 40 }));
     lines.forEach((t, i) => items.push(label(sc, 28, 76 + i * 20, t, { depth: 961, wrap: W - 56, stroke: null, spacing: 2 })));
-    items.push(label(sc, W / 2, H - 26, 'PRESS SPACE', { ox: 0.5, depth: 961, color: '#9fe8ff' }));
+    items.push(label(sc, W / 2, H - 26, Touch.enabled ? 'TAP TO CONTINUE' : 'PRESS SPACE', { ox: 0.5, depth: 961, color: '#9fe8ff' }));
     this.card = { items, done, wait: 0.5 };
   }
   update(dt, ok) {

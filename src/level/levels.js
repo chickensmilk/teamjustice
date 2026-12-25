@@ -4,8 +4,9 @@ import { LevelBuilder } from './builder.js';
 import { T } from '../gfx/tiles.js';
 import { G } from '../state.js';
 import { HELP } from '../game/input.js';
+import { Touch } from '../game/touch.js';
 
-const keys = (name) => (G.players === 2 ? `${HELP[2][0][name]} (P1) or ${HELP[2][1][name]} (P2)` : HELP[1][name]);
+const keys = (name) => (Touch.enabled && G.players === 1 ? HELP.touch[name] : G.players === 2 ? `${HELP[2][0][name]} (P1) or ${HELP[2][1][name]} (P2)` : HELP[1][name]);
 
 // ---------------------------------------------------------------- PROLOGUE: the base and the village
 function home() {

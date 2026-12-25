@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { G, newGame, loadGame, hasSave } from '../state.js';
 import { Chip } from '../audio/chip.js';
 import { label, W, H } from '../game/ui.js';
+import { Touch } from '../game/touch.js';
 
 export class Title extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -21,18 +22,18 @@ export class Title extends Phaser.Scene {
     this.items = [];
     if (hasSave()) this.items.push({ text: 'CONTINUE', go: () => { loadGame(); this.begin(true); } });
     this.items.push({ text: '1 PLAYER', go: () => { newGame(1); this.begin(false); } });
-    this.items.push({ text: '2 PLAYERS', go: () => { newGame(2); this.begin(false); } });
-    this.items.forEach((it, i) => { it.label = label(this, W / 2, 112 + i * 14, it.text, { ox: 0.5 }); });
+    if (!Touch.enabled) this.items.push({ text: '2 PLAYERS', go: () => { newGame(2); this.begin(false); } }); // two players need a keyboard
+    this.items.forEach((it, i) => { it.label = label(this, W / 2, 112 + i * 16, it.text, { ox: 0.5 }); });
     this.sel = 0;
-    this.hint = label(this, W / 2, H - 12, 'UP/DOWN: CHOOSE  SPACE: START  M: SOUND', { ox: 0.5, color: '#141424', stroke: null });
+    this.hint = label(this, W / 2, H - 12, Touch.enabled ? 'TAP A CHOICE TO START' : 'UP/DOWN: CHOOSE  SPACE: START  M: SOUND', { ox: 0.5, color: '#141424', stroke: null });
     const kb = this.input.keyboard;
     this.keys = kb.addKeys('UP,DOWN,W,S,SPACE,ENTER,X');
     this.muteKey = kb.addKey('M');
     this.input.on('pointerdown', (p) => {
-      const i = this.items.findIndex((it) => Math.abs(p.worldY - (it.label.y + 4)) < 7 && Math.abs(p.worldX - W / 2) < 60);
+      const i = this.items.findIndex((it) => Math.abs(p.worldY - (it.label.y + 4)) < 8 && Math.abs(p.worldX - W / 2) < 90);
       if (i >= 0) { this.sel = i; this.choose(); }
     });
-    this.cameras.main.fadeIn(300);
+    this.cameras.main.fadeIn(300); Touch.setPlay(false);
     Chip.play('title');
     this.started = false;
     this.events.once('shutdown', () => kb.removeAllKeys(true));

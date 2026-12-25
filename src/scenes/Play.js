@@ -10,6 +10,7 @@ import { Enemy, Boss } from '../game/Enemy.js';
 import { Hud } from '../game/Hud.js';
 import { Dialog } from '../game/Dialog.js';
 import { label, W, H, hex } from '../game/ui.js';
+import { Touch } from '../game/touch.js';
 
 const TS = 16;
 const hasPets = () => !!(G.flags.pets || G.pets);
@@ -24,6 +25,7 @@ export class Play extends Phaser.Scene {
     const L = this.L = LEVELS[this.levelId]();
     this.paused = false; this.leaving = false; this.heroes = []; this.followers = []; this.interacts = []; this.triggers = [];
     this.touches = []; this.signs = []; this.flags = []; this.zone = null; this.bgSets = {}; this.boss = null; this.gate = [];
+    Touch.clear(); Touch.setGo(false); Touch.setPlay(true);
     this.hintT = 0; this.toastT = 0; this.readDiary = false; this.t = 0;
     this.Wpx = L.w * TS; this.Hpx = L.h * TS;
 
@@ -144,7 +146,10 @@ export class Play extends Phaser.Scene {
     this.t += dt;
     if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { G.muted = Chip.toggleMute(); }
     if (Phaser.Input.Keyboard.JustDown(this.escKey) && !this.leaving) { saveGame(); this.leaving = true; this.cameras.main.fadeOut(250); this.time.delayedCall(260, () => this.scene.start('Title')); }
-    this.dialog.update(dt, this.input0.okJust() || this.clicked());
+    // only ask for the "next" press while a conversation is open, or it would use up jump and power presses
+    const tap = this.clicked();
+    this.dialog.update(dt, this.dialog.active ? (this.input0.okJust() || tap) : false);
+    Touch.setDim(this.dialog.active);
     const heroes = this.heroes;
     if (!this.paused) {
       heroes.forEach((h) => { h.tick(dt); this.checkHazards(h); });
@@ -192,8 +197,8 @@ export class Play extends Phaser.Scene {
     this.signBox.setVisible(!!sign); this.signText.setVisible(!!sign);
     if (sign && this.signText.text !== sign.text) this.signText.setText(sign.text);
     this.prompt.setVisible(!!door);
-    if (door) this.prompt.setText(door.prompt + '\n▼').setPosition(door.x, door.y - 40 + Math.sin(this.t * 6) * 2);
-    this.nearDoor = door;
+    if (door) this.prompt.setText(door.prompt + (Touch.enabled ? '\nTAP GO' : '\n▼')).setPosition(door.x, door.y - 40 + Math.sin(this.t * 6) * 2);
+    this.nearDoor = door; Touch.setGo(!!door);
     // gems that were dropped by creatures fall and then wait
     if (this.guard) this.guard.setFlipX(heroes[0].x < this.guard.x);
   }

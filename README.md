@@ -16,6 +16,8 @@ This is a rebuild of a game first made in code.org's Quest Builder. Same heroes,
 | Swap hero | C | / | Q |
 | Go in a door / read | Down arrow | Down | S |
 
+**On a phone or tablet** the game shows its own buttons: arrows, JUMP, POWER, SWAP, and a GO button that appears at doors. It plays best held sideways. Two-player mode needs a keyboard.
+
 `M` turns the sound on and off. `Esc` goes back to the title screen. The game saves at every checkpoint flag.
 
 - You have **3 hearts**. Lose them all and you lose a **life** (the three Team Justice emblems in the corner).
