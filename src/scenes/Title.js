@@ -1,6 +1,6 @@
 // Title screen: the team emblem, the two first heroes, and the menu.
 import Phaser from 'phaser';
-import { G, newGame, loadGame, hasSave, savedPlayers, saveMuted } from '../state.js';
+import { G, newGame, loadGame, hasSave, savedPlayers, savedMode, saveMuted } from '../state.js';
 import { Chip } from '../audio/chip.js';
 import { label, W, H } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
@@ -23,18 +23,21 @@ export class Title extends Phaser.Scene {
     this.heading = label(this, W / 2, 109, '', { ox: 0.5, color: '#9fe8ff', align: 'center' });
     const saved = hasSave();
     // starting over replaces the saved game, so ask first
-    const fresh = (n) => () => {
-      const go = () => { newGame(n); this.begin(false); };
+    const fresh = (n, mode) => () => {
+      const go = () => { newGame(n, mode); this.begin(false); };
       if (!saved) return go();
       this.menu('START OVER? YOUR SAVED GAME\nWILL BE REPLACED', [{ text: 'NO, KEEP MY GAME', go: () => this.root() }, { text: 'YES, START OVER', go }]);
     };
+    // a new world: first the kind of game, then (with a keyboard) how many players
+    const players = (mode) => (Touch.enabled ? fresh(1, mode) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: fresh(1, mode) }, { text: '2 PLAYERS', go: fresh(2, mode) }, { text: 'GO BACK', go: () => this.world() }]));
+    this.world = () => this.menu('NORMAL: PLAY THE STORY\nCHALLENGE: BEAT THE CLOCK!', [{ text: 'NORMAL', go: players('normal') }, { text: 'CHALLENGE', go: players('challenge') }, { text: 'GO BACK', go: () => this.root() }]);
     const cont = (n) => () => { loadGame(); G.players = n; this.begin(true); };
     this.root = () => {
       const items = [];
       // a friend can join (or leave) a saved game: two players need a keyboard
-      if (saved) items.push({ text: 'CONTINUE', go: Touch.enabled ? cont(1) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: cont(1) }, { text: '2 PLAYERS', go: cont(2) }, { text: 'GO BACK', go: () => this.root() }], savedPlayers() - 1) });
-      items.push({ text: saved ? (Touch.enabled ? 'NEW GAME' : 'NEW GAME: 1 PLAYER') : '1 PLAYER', go: fresh(1) });
-      if (!Touch.enabled) items.push({ text: saved ? 'NEW GAME: 2 PLAYERS' : '2 PLAYERS', go: fresh(2) });
+      if (saved) items.push({ text: savedMode() === 'challenge' ? 'CONTINUE CHALLENGE' : 'CONTINUE', go: Touch.enabled ? cont(1) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: cont(1) }, { text: '2 PLAYERS', go: cont(2) }, { text: 'GO BACK', go: () => this.root() }], savedPlayers() - 1) });
+      items.push({ text: 'NEW WORLD', go: () => this.world() });
+      items.push({ text: 'MORE GAMES', go: () => { this.started = true; window.location.href = '../'; } }); // back to the page with all the games
       this.menu('', items);
     };
     this.root();
@@ -55,7 +58,7 @@ export class Title extends Phaser.Scene {
   menu(heading, items, sel = 0) {
     this.items.forEach((it) => it.label.destroy());
     this.heading.setText(heading);
-    const top = heading ? 135 : 112;
+    const top = heading ? (heading.includes('\n') ? 141 : 135) : 112; // two lines of question need more room
     items.forEach((it, i) => { it.label = label(this, W / 2, top + i * this.gap, it.text, { ox: 0.5 }); });
     this.items = items; this.sel = Math.max(0, Math.min(items.length - 1, sel));
     this.paint();

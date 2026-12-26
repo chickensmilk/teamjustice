@@ -7,10 +7,10 @@ import { Touch } from '../game/touch.js';
 
 export class GameOver extends Phaser.Scene {
   constructor() { super('GameOver'); }
-  init(d) { this.level = d.level || 'home'; }
+  init(d) { this.level = d.level || 'home'; this.timeUp = !!d.timeUp; }
   create() {
     this.cameras.main.setBackgroundColor('#0b0714').fadeIn(400); Touch.setPlay(false);
-    label(this, W / 2, 50, 'GAME OVER', { ox: 0.5, size: 24, color: '#ff3b5c', thick: 6 });
+    label(this, W / 2, 50, this.timeUp ? "TIME'S UP!" : 'GAME OVER', { ox: 0.5, size: 24, color: '#ff3b5c', thick: 6 });
     this.add.rectangle(0, H - 50, W, 50, 0x2a1b3d).setOrigin(0); this.add.rectangle(0, H - 50, W, 2, 0x5a3a8a).setOrigin(0);
     G.active.slice(0, 2).forEach((id, i) => this.add.sprite(120 + i * 30, H - 50, 'hero_' + id, 9).setOrigin(0.5, 1).setScale(2));
     this.add.image(250, H - 50, 'sign').setOrigin(0.5, 1).setScale(2);
@@ -26,7 +26,7 @@ export class GameOver extends Phaser.Scene {
   again() {
     if (!this.ready || this.going) return;
     this.going = true; Chip.sfx('select');
-    Object.assign(G, { lives: 3, hearts: 3, flags: {}, cp: null }); saveGame();
+    Object.assign(G, { lives: 3, hearts: 3, flags: {}, cp: null, clockStage: null }); saveGame(); // the challenge clock starts again too
     this.cameras.main.fadeOut(300);
     this.time.delayedCall(320, () => this.scene.start('Play', { level: this.level }));
   }

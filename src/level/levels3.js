@@ -262,7 +262,7 @@ export function tower(n) {
     b.plat(13, g - 3, 4, T.PLANK).plat(27, g - 3, 4, T.PLANK);
     b.ent('boss', 26, F.float ? g - 3 : g, { kind: F.kind, arena: [6, 38, g], intro: F.intro, again: F.again, defeat: F.defeat,
       // beating the floor's enemy leaves a star that works the elevator
-      prize: (sc, cx, floor) => sc.dropItem(cx, floor - 22, 'sparkstar', 'sparkstar_glow', (s) => {
+      prize: (sc, cx, floor) => sc.dropItem(cx, floor - 22, 'towerstar', 'towerstar_glow', (s) => {
         G.flags.boss = false; G.flags.prize = false; G.hearts = 3; s.hud.refresh(); Chip.sfx('door');
         s.goto(n < FLOORS.length - 1 ? 'tower' + (n + 2) : 'towertop');
       }) });

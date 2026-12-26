@@ -766,6 +766,10 @@ export const Chip = {
       SFX[name](t + 0.005, A.sfx);
     });
   },
+  /** Turn the music down (while the game is paused) or back up. */
+  duck(on) {
+    safe(() => A.ctx && A.music.gain.setTargetAtTime(on ? 0.2 : 0.9, A.ctx.currentTime, 0.05));
+  },
   /** Toggle mute; returns the new muted state. */
   toggleMute() {
     muted = !muted;

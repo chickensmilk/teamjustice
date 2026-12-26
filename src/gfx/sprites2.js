@@ -487,7 +487,14 @@ function portal(fr) { // 0 = off, 1 and 2 = swirling
   p.rect(0, 40, 32, 4, S); p.rect(0, 40, 32, 1, L); p.rect(0, 43, 32, 1, '#3f4150');
   return p.outline('#2a2c3a');
 }
-function sparkStar(f) { // electric yellow-green (the old light star is blue)
+function sparkStar(f) { // glowing yellow (the old light star is blue)
+  const p = new PX(16, 16);
+  star(p, 7.5, 8.2, 7, 3.1, f ? '#ffe14d' : '#ffd23f'); star(p, 7.5, 8.2, 4.6, 2.1, f ? '#fffbd0' : '#fff3a0'); p.rect(7, 7, 2, 3, '#ffffff');
+  p.outline(f ? '#ffb01f' : '#e0920f');
+  if (f) { p.set(1, 2, '#fff3a0'); p.set(14, 2, '#fff3a0'); p.set(13, 14, '#fff3a0'); p.set(2, 13, '#ffffff'); } else { p.set(2, 13, '#ffe98a'); p.set(15, 9, '#ffe98a'); p.set(0, 6, '#ffffff'); }
+  return p;
+}
+function towerStar(f) { // the dark tower's elevator stars: electric yellow-green
   const p = new PX(16, 16);
   star(p, 7.5, 8.2, 7, 3.1, '#a8e81a'); star(p, 7.5, 8.2, 4.6, 2.1, f ? '#f4ffb0' : '#d8ff5a'); p.rect(7, 7, 2, 3, f ? '#ffffff' : '#f4ffb0');
   p.outline('#356a08');
@@ -842,7 +849,7 @@ export function makeSpriteTextures2(scene) {
   two('forcefield', forcefield); two('fogwall', fogwall); two('laserbar', laserbar);
   single(scene, 'rockwall', rockwall()); single(scene, 'icewall', icewall());
   // objects
-  two('sprout', sprout); two('ufo', ufo); two('sparkstar', sparkStar); two('sparkseed', sparkSeed); two('tv', tv);
+  two('sprout', sprout); two('ufo', ufo); two('sparkstar', sparkStar); two('towerstar', towerStar); two('sparkseed', sparkSeed); two('tv', tv);
   sheet(scene, 'cell', [cell(false), cell(true)]);
   sheet(scene, 'portal', [portal(0), portal(1), portal(2)]);
   single(scene, 'stem', stem()); single(scene, 'pod', pod()); single(scene, 'sparktree', sparkTree()); single(scene, 'bigtree', bigTree());
@@ -865,7 +872,7 @@ export function makeSpriteTextures2(scene) {
   a('boltshot_fly', 'boltshot', 16); a('windshot_fly', 'windshot', 12); a('iceshot_fly', 'iceshot', 10); a('orb2_fly', 'orb2', 12);
   a('forcefield_hum', 'forcefield', 10); a('fogwall_swirl', 'fogwall', 4); a('laserbar_hum', 'laserbar', 12);
   a('sprout_glow', 'sprout', 4); a('ufo_fly', 'ufo', 6); a('portal_spin', 'portal', 8, [1, 2]);
-  a('sparkstar_glow', 'sparkstar', 6); a('sparkseed_glow', 'sparkseed', 5); a('tv_news', 'tv', 3);
+  a('sparkstar_glow', 'sparkstar', 6); a('towerstar_glow', 'towerstar', 6); a('sparkseed_glow', 'sparkseed', 5); a('tv_news', 'tv', 3);
   a('tjship_fly', 'tjship', 12); a('blast_fly', 'blast', 14); a('core_glow', 'core', 4);
   a('voidling0_fly', 'voidling0', 6); a('voidling1_fly', 'voidling1', 6); a('voidling2_fly', 'voidling2', 6); a('starbit_glow', 'starbit', 8);
 }

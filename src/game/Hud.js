@@ -12,9 +12,10 @@ export class Hud {
     this.hearts = [0, 1, 2].map((i) => fix(scene.add.image(6 + i * 11, 6, 'heart', 0).setOrigin(0)));
     // three lives, bottom-left: a circle with a check mark whose long stroke is a sword
     this.lives = [0, 1, 2].map((i) => fix(scene.add.image(6 + i * 19, H - 22, 'emblem', 0).setOrigin(0)));
-    this.gemIcon = fix(scene.add.image(W - 50, 5, 'gem', 0).setOrigin(0));
-    this.gemText = label(scene, W - 36, 8, '0');
-    this.keyIcon = fix(scene.add.image(W - 66, 2, 'key').setOrigin(0).setVisible(false));
+    const gx = W - (Touch.enabled ? 40 : 0); // on a touch screen the corner belongs to the pause button
+    this.gemIcon = fix(scene.add.image(gx - 50, 5, 'gem', 0).setOrigin(0));
+    this.gemText = label(scene, gx - 36, 8, '0');
+    this.keyIcon = fix(scene.add.image(gx - 66, 2, 'key').setOrigin(0).setVisible(false));
     this.names = [label(scene, 42, 7, ''), label(scene, 42, 18, '')];
     this.bossBack = fix(scene.add.rectangle(W / 2, 30, 124, 8, 0x141424).setVisible(false));
     this.bossBar = fix(scene.add.rectangle(W / 2 - 60, 30, 120, 4, 0xe62ad9).setOrigin(0, 0.5).setVisible(false));

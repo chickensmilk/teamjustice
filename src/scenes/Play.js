@@ -13,6 +13,7 @@ import { Hud } from '../game/Hud.js';
 import { Dialog } from '../game/Dialog.js';
 import { label, W, H, hex } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
+import { LIMITS, CLOCK_OF, clockText } from '../level/challenge.js';
 
 const TS = 16;
 const hasPets = () => !!(G.flags.pets || G.pets);
@@ -115,7 +116,15 @@ export class Play extends Phaser.Scene {
     this.signBox.fillStyle(0x141424, 0.92).fillRect(20, 32, W - 40, 44).lineStyle(1, 0xffe14d, 1).strokeRect(21, 33, W - 42, 42);
     this.signText = label(this, 30, 40, '', { wrap: W - 60, stroke: null, depth: 881, spacing: 3 }).setVisible(false);
     this.prompt = label(this, 0, 0, '', { ox: 0.5, oy: 1, fixed: false, color: '#ffe14d', depth: 60, align: 'center' }).setVisible(false);
-    this.muteKey = this.input.keyboard.addKey('M'); this.escKey = this.input.keyboard.addKey('ESC');
+    this.muteKey = this.input.keyboard.addKey('M'); this.escKey = this.input.keyboard.addKey('ESC'); this.pauseKey = this.input.keyboard.addKey('BACKSPACE');
+    // challenge mode: this stage's clock (it carries on from level to level inside one stage)
+    this.clockKey = G.mode === 'challenge' ? CLOCK_OF[this.levelId] : null; this.clockTxt = null; this.clockBeep = 0;
+    if (this.levelId === 'hub') G.clockStage = null;
+    if (this.clockKey) {
+      if (G.clockStage !== this.clockKey) { G.clockStage = this.clockKey; G.clock = LIMITS[this.clockKey]; }
+      this.clockTxt = label(this, W / 2 + 16, 7, '', { ox: 0.5 });
+      this.paintClock();
+    }
     this.tapped = false; this.input.on('pointerdown', () => { this.tapped = true; });
     this.numKeys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE'].map((k) => this.input.keyboard.addKey(k));
 
@@ -202,6 +211,7 @@ export class Play extends Phaser.Scene {
     const dt = Math.min(delta / 1000, 0.034);
     this.t += dt;
     if (Phaser.Input.Keyboard.JustDown(this.muteKey)) { G.muted = Chip.toggleMute(); saveMuted(); }
+    { const a = Phaser.Input.Keyboard.JustDown(this.pauseKey), b = Touch.just('pause'); if ((a || b) && !this.leaving) return this.pauseGame(); }
     if (Phaser.Input.Keyboard.JustDown(this.escKey) && !this.leaving) { saveGame(); this.leaving = true; this.cameras.main.fadeOut(250); this.time.delayedCall(260, () => this.scene.start('Title')); }
     // only ask for the "next" press while a conversation is open, or it would use up jump and power presses
     const tap = this.clicked();
@@ -216,6 +226,7 @@ export class Play extends Phaser.Scene {
       this.updateWorld(dt);
       if (G.players === 2) this.keepTogether();
       if (this.L.tick) this.L.tick(this, dt);
+      if (this.clockKey && !this.leaving && !this.dialog.active) this.tickClock(dt);
     } else heroes.forEach((h) => { h.rest(dt); this.checkHazards(h); }); // the story is talking: everyone lands and waits
     this.updateFollowers(dt);
     // camera target
@@ -227,6 +238,36 @@ export class Play extends Phaser.Scene {
     this.updateZone(false);
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.toast.setVisible(false); }
     this.hintT -= dt;
+  }
+  /** Backspace, or the corner button on a touch screen: everything stands still until the player comes back. */
+  pauseGame() {
+    Chip.sfx('select');
+    this.events.once('resume', () => this.input.keyboard.resetKeys()); // a key let go during the pause must not stay "held"
+    this.scene.launch('Pause'); this.scene.pause();
+  }
+  // ------------------------------------------------------------ challenge mode: the clock
+  paintClock() {
+    const low = G.clock <= 30;
+    this.clockTxt.setText('TIME ' + clockText(G.clock)).setColor(low ? (Math.floor(this.t * 4) % 2 ? '#ff3b5c' : '#ffffff') : '#ffe14d');
+  }
+  tickClock(dt) {
+    const before = Math.ceil(G.clock);
+    G.clock -= dt;
+    const now = Math.ceil(G.clock);
+    if (now !== before) {
+      if (now === 60) this.say2('ONE MINUTE LEFT!', 2);
+      if (now === 30) this.say2('30 SECONDS! HURRY!', 2);
+      if (now <= 10 && now > 0) Chip.sfx('text'); // the last ten seconds tick
+    }
+    this.paintClock();
+    if (G.clock <= 0) this.timeUp();
+  }
+  timeUp() {
+    if (this.leaving) return;
+    this.leaving = true; this.setPaused(true); Chip.stop(); Chip.sfx('hurt');
+    this.cameras.main.shake(200, 0.01); this.banner("TIME'S UP!");
+    this.time.delayedCall(1500, () => this.cameras.main.fadeOut(500));
+    this.time.delayedCall(2050, () => this.scene.start('GameOver', { level: this.clockKey, timeUp: true })); // the whole stage starts again with a full clock
   }
   /** True once for each tap or click on the picture (taken from the event, so even the quickest tap counts). */
   clicked() { const d = !!this.tapped; this.tapped = false; return d; }
@@ -653,7 +694,8 @@ export class Play extends Phaser.Scene {
   /** The end of a stage: a card, then off to the Door World. */
   win(stage, title, lines) {
     this.setPaused(true);
-    this.dialog.showCard(title, lines, () => { G.cleared[stage] = true; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); });
+    if (this.clockKey) lines = [...lines, `CHALLENGE: YOU BEAT THE CLOCK WITH ${clockText(G.clock)} TO SPARE!`];
+    this.dialog.showCard(title, lines, () => { G.cleared[stage] = true; G.clockStage = null; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); });
   }
   /** Rebuild the friends who follow (after picking up or putting down a treasure). */
   refollow() { this.buildFollowers(); this.snapFollowers(); }
@@ -683,7 +725,8 @@ export class Play extends Phaser.Scene {
         'The Light Star shines over the kingdom again.',
         `You collected ${G.gems} gems.`,
         'The adventure is not over. Walk into the Door World and choose your next door!',
-      ], () => { G.cleared.stage1 = true; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); })));
+        ...(this.clockKey ? [`CHALLENGE: YOU BEAT THE CLOCK WITH ${clockText(G.clock)} TO SPARE!`] : []),
+      ], () => { G.cleared.stage1 = true; G.clockStage = null; G.pets = true; G.level = 'hub'; G.cp = null; G.flags = {}; G.won = true; saveGame(); this.goto('hub'); })));
     });
   }
 }
