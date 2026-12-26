@@ -35,6 +35,13 @@ export const KINDS = {
   shade: { tex: 'shade', anim: 'shade_walk', w: 12, h: 16, ox: 3, oy: 6, speed: 24, hp: 2, ai: 'charge', rush: 62, only: 'light', tip: "SHADES ARE MADE OF DARKNESS!\nONLY SHINE'S LIGHT CAN STOP THEM!" },
 };
 
+// Powers that wrap a creature up instead of knocking it about. `gentle` ones do no harm at all.
+export const WRAPS = {
+  water: { tex: 'bubblebig', dead: 0.8, live: 1.5, floaty: true, sfx: 'water' },
+  plant: { tex: 'leafbubble', dead: 0.9, live: 2.2, floaty: true, sfx: 'seed' },
+  ice: { tex: 'iceblock', dead: 0.7, live: 3, floaty: false, sfx: 'ice', tint: 0x9fe8ff },
+};
+
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y, kind) {
     const k = KINDS[kind], fly = k.ai === 'fly';
@@ -61,6 +68,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
     if (this.anims.isPaused && this.stun <= 0) this.anims.resume();
     if (this.flash > 0) { this.flash -= dt; if (this.flash <= 0) this.clearTint(); }
+    if (this.charm > 0) { this.charm -= dt; if (this.charm <= 0) this.clearTint(); }
     if (this.stun > 0) { // floating in a bubble or a tangle of vines, or frozen in a block of ice
       this.stun -= dt;
       if (this.floaty) { b.setVelocity(0, -14); b.allowGravity = false; } else b.setVelocityX(0);
@@ -87,7 +95,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
     let speed = k.speed;
-    if (k.ai === 'charge' && Math.abs(dx) < 96 && Math.abs(dy) < 28) { this.dir = Math.sign(dx) || this.dir; speed = k.rush; }
+    if (k.ai === 'charge' && !(this.charm > 0) && Math.abs(dx) < 96 && Math.abs(dy) < 28) { this.dir = Math.sign(dx) || this.dir; speed = k.rush; }
     if (floor && !sc.solidAt(this.x + this.dir * (k.w / 2 + 3), this.y + 5)) { // don't walk off ledges
       if (speed > 60) speed = 0; else this.dir = -this.dir;
     }
@@ -113,11 +121,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   hit(kind, fromX) {
     if (this.dead) return;
     const k = this.k;
+    if (k.gentle) return; // a peaceful animal: nothing bothers it
     if ((k.only && kind !== k.only) || k.immune === kind) { Chip.sfx('tink'); if (k.tip) this.scene.hint(k.tip); return; }
-    this.hp -= k.weak === kind || kind === 'earth' ? 2 : 1;
-    if (kind === 'water') { this.wrap('bubblebig', this.hp <= 0 ? 0.8 : 1.5, true); Chip.sfx('water'); return; }
-    if (kind === 'plant') { this.wrap('leafbubble', this.hp <= 0 ? 0.9 : 2.2, true); Chip.sfx('seed'); return; }
-    if (kind === 'ice') { this.wrap('iceblock', this.hp <= 0 ? 0.7 : 3, false); this.setTint(0x9fe8ff); Chip.sfx('ice'); return; }
+    if (kind === 'charm') { this.charm = 7; this.setTint(0xffc0e0); Chip.sfx('charm'); this.scene.burst(this.x, this.y - this.height, { tints: [0xff7ab8, 0xffffff], n: 6, speed: 40, life: 500, grav: -60 }); return; } // a friend for a while
+    const w = WRAPS[kind];
+    if (!(w && w.gentle)) this.hp -= k.weak === kind || kind === 'earth' || kind === 'magma' ? 2 : 1;
+    if (w) { this.wrap(w.tex, w.gentle || this.hp > 0 ? w.live : w.dead, w.floaty); if (w.tint) this.setTint(w.tint); Chip.sfx(w.sfx); return; }
     Chip.sfx(kind === 'stomp' ? 'stomp' : 'hit');
     if (this.hp <= 0) return this.die();
     this.setTintFill(0xffffff); this.flash = 0.12;

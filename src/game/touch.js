@@ -5,11 +5,11 @@ import { G, saveMuted } from '../state.js';
 
 export const Touch = {
   enabled: false, left: false, right: false, jump: false,
-  pressed: { jump: 0, power: 0, swap: 0, down: 0, pause: 0 },
+  pressed: { jump: 0, power: 0, swap: 0, down: 0, pause: 0, item: 0 },
   /** True once for each tap of a button. */
   just(name) { if (this.pressed[name]) { this.pressed[name] = 0; return true; } return false; },
   clear() { for (const k of Object.keys(this.pressed)) this.pressed[k] = 0; },
-  setGo() {}, setDim() {}, setLabels() {}, playing: false, power: false,
+  setGo() {}, setDim() {}, setLabels() {}, setItem() {}, playing: false, power: false,
   setPlay(on) { this.playing = on; },
 };
 
@@ -19,6 +19,7 @@ const HTML = `
 <button id="t-swap">SWAP</button>
 <button id="t-power">POWER</button>
 <button id="t-jump">JUMP</button>
+<button id="t-item" style="display:none">ITEM</button>
 <button id="t-pause" aria-label="Pause">II</button>
 <div id="t-top"><button id="t-mute">SOUND</button><button id="t-full">FULL</button></div>
 <div id="t-turn">Turn your screen sideways for a bigger picture</div>`;
@@ -66,6 +67,9 @@ function build() {
   Touch.setLabels = (o = {}) => { for (const n of Object.keys(els)) els[n].textContent = o[n] || words[n]; };
   const go = button('t-go', 'down');
   button('t-pause', 'pause');
+  // the second game's pocket gadget: the button only shows while there is something to use
+  const item = button('t-item', 'item');
+  Touch.setItem = (text) => { item.style.display = text ? '' : 'none'; if (text) item.textContent = text; };
 
   const mute = $('t-mute');
   const paintMute = () => { mute.textContent = Chip.muted ? 'SOUND OFF' : 'SOUND ON'; };

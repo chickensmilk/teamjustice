@@ -498,7 +498,7 @@ export function makeBackdrops(scene) {
   const W = 384, H = 216;
   for (const [key, spec] of Object.entries(BG)) {
     canvasTex(scene, 'bg_' + key + '_sky', W, H, (ctx) => bands(ctx, W, H, spec.sky));
-    spec.layers.forEach((l, i) => canvasTex(scene, 'bg_' + key + '_' + i, W, H, (ctx) => l.draw(ctx, W, H)));
+    spec.layers.forEach((l, i) => canvasTex(scene, 'bg_' + key + '_' + i, W, H, (ctx) => l.draw(ctx, W, H), !!l.hd)); // hd: the layer draws its own fine detail
   }
 }
 export { shade, mix };

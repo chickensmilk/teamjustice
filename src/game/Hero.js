@@ -99,6 +99,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
 
     if (pad.powerJust() && this.cool <= 0) { this.cool = 0.28; this.cast = 0.18; sc.usePower(this); }
     if (pad.swapJust()) sc.swapHero(this);
+    if (pad.itemJust() && sc.useItem) sc.useItem(this); // the second game: a gadget in the pocket
     if (pad.downJust()) sc.interact(this);
 
     if (this.form) this.showForm();
@@ -116,7 +117,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     const b = this.body, pad = this.pad, id = this.heroId;
     setGravity(this, this.scene.gravAt(this.x), SHAPE);
     if (this.invuln > 0) { this.invuln -= dt; this.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 14) % 2 ? 0.35 : 1); }
-    pad.jumpJust(); pad.powerJust(); pad.swapJust(); pad.downJust(); // forget buttons pressed meanwhile
+    pad.jumpJust(); pad.powerJust(); pad.swapJust(); pad.downJust(); pad.itemJust(); // forget buttons pressed meanwhile
     this.buffer = 0; this.jumping = false; this.holdT = 0; this.carrier = null; this.bird = 0;
     if (this.form) this.showForm();
     if (this.lifted) return; // a story moment is moving this hero

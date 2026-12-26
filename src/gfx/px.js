@@ -116,6 +116,18 @@ export class PX {
     for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const c = o.get(x, y); if (c) this.set(ox + x, oy + y, c); }
     return this;
   }
+  /** Write the picture into its own patch of a canvas in one go (replaces what was there). */
+  put(ctx, ox = 0, oy = 0) {
+    const img = ctx.createImageData(this.w, this.h), o = new Uint32Array(img.data.buffer), seen = {};
+    for (let i = 0; i < this.d.length; i++) {
+      const c = this.d[i];
+      if (!c) continue;
+      let v = seen[c];
+      if (v === undefined) { const n = parseInt(c.slice(1), 16); v = seen[c] = (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0; }
+      o[i] = v;
+    }
+    ctx.putImageData(img, ox, oy);
+  }
   blit(ctx, ox = 0, oy = 0) {
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
@@ -128,21 +140,119 @@ export class PX {
   }
 }
 
+// ---------------------------------------------------------------- sharper pictures
+// The second game draws everything with twice as many pixels each way. A page asks for that by setting
+// window.__TJ = { hd: 2 } before the game loads. Art drawn the old size is doubled and smoothed
+// (corners rounded, a soft light edge and dark edge added); art drawn at the new size (`hd: true` on the
+// picture) goes in as it is. The game still measures everything in the old units: a texture twice the size
+// is told to Phaser as its old size, and the camera zooms in by two (see src/hd.js).
+export const HD = { s: (typeof window !== 'undefined' && window.__TJ && window.__TJ.hd) || 1 };
+
+/** Double a picture, rounding the stair-steps (the "Scale2x" rule). */
+export function double(src) {
+  const w = src.w, h = src.h, out = new PX(w * 2, h * 2), d = out.d, W2 = w * 2;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const P = src.d[y * w + x], A = src.get(x, y - 1), B = src.get(x + 1, y), C = src.get(x - 1, y), D = src.get(x, y + 1);
+      const i = y * 2 * W2 + x * 2;
+      d[i] = C === A && C !== D && A !== B ? A : P;
+      d[i + 1] = A === B && A !== C && B !== D ? B : P;
+      d[i + W2] = D === C && D !== B && C !== A ? C : P;
+      d[i + W2 + 1] = B === D && B !== A && D !== C ? D : P;
+    }
+  }
+  return out;
+}
+const lum = (c) => { const [r, g, b] = hexToRgb(c); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
+const tone = {};
+const toned = (c, f) => tone[c + f] || (tone[c + f] = f > 1 ? mix(c, '#ffffff', f - 1) : shade(c, f));
+/** Light from the top left: every patch of colour gets a lighter upper edge and a darker lower edge. */
+export function bevel(p) {
+  const w = p.w, h = p.h, src = p.d.slice();
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? null : src[y * w + x]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = src[y * w + x];
+      if (!c) continue;
+      const l = lum(c);
+      if (l < 0.16) continue; // outlines stay as they are
+      const up = at(x, y - 1), left = at(x - 1, y), down = at(x, y + 1), right = at(x + 1, y);
+      if ((down !== c && down !== null && lum(down) < l) || (right !== c && right !== null && lum(right) < l)) { if (l < 0.93) p.d[y * w + x] = toned(c, 0.86); }
+      else if ((up !== c && up !== null) || (left !== c && left !== null)) p.d[y * w + x] = toned(c, 1.22);
+    }
+  }
+  return p;
+}
+/** A picture ready for the screen: as drawn at normal size; doubled, smoothed and shaded for the sharper game. */
+export function finish(px) { return HD.s === 1 || px.hd ? px : bevel(double(px)); }
+
+/** A canvas texture the game sees as w x h, however many pixels it really has. */
+function texture(scene, key, w, h) {
+  const s = HD.s, t = scene.textures.createCanvas(key, w * s, h * s);
+  if (s !== 1) { const src = t.source[0]; src.width = w; src.height = h; t.frames.__BASE.setSize(w, h, 0, 0); }
+  return t;
+}
+function ready(t, w, h) {
+  t.refresh();
+  if (HD.s !== 1) { const gl = t.source[0].glTexture; if (gl) { gl.width = w; gl.height = h; } }
+  return t;
+}
+
 /** Register a row of equally sized frames as one Phaser texture with frames 0..n-1. */
 export function sheet(scene, key, frames) {
-  const w = frames[0].w, h = frames[0].h;
-  const t = scene.textures.createCanvas(key, w * frames.length, h);
+  const s = HD.s, k = frames[0].hd ? s : 1, w = frames[0].w / k, h = frames[0].h / k; // size in game units
+  const t = texture(scene, key, w * frames.length, h);
   const ctx = t.getContext();
-  frames.forEach((f, i) => { f.blit(ctx, i * w, 0); t.add(i, 0, i * w, 0, w, h); });
-  t.refresh();
-  return t;
+  frames.forEach((f, i) => { if (s === 1) f.blit(ctx, i * w, 0); else finish(f).put(ctx, i * w * s, 0); t.add(i, 0, i * w, 0, w, h); });
+  return ready(t, w * frames.length, h);
 }
 export function single(scene, key, px) { return sheet(scene, key, [px]); }
 
-/** Make a Phaser texture by drawing straight onto a canvas. */
-export function canvasTex(scene, key, w, h, draw) {
-  const t = scene.textures.createCanvas(key, w, h);
-  draw(t.getContext(), w, h);
-  t.refresh();
-  return t;
+/**
+ * Make a Phaser texture by drawing straight onto a canvas. In the sharper game the drawing is made at the
+ * old size and then doubled and smoothed, unless `native` is set: then `draw` gets a canvas already scaled
+ * up and can draw fine detail itself.
+ */
+export function canvasTex(scene, key, w, h, draw, native = false) {
+  const s = HD.s, t = texture(scene, key, w, h), ctx = t.getContext();
+  if (s === 1) draw(ctx, w, h);
+  else if (native) { ctx.save(); ctx.scale(s, s); draw(ctx, w, h); ctx.restore(); }
+  else {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const small = c.getContext('2d'); draw(small, w, h);
+    const a = new Uint32Array(small.getImageData(0, 0, w, h).data.buffer);
+    const img = ctx.createImageData(w * 2, h * 2), o = new Uint32Array(img.data.buffer), W2 = w * 2;
+    const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x]);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const P = a[y * w + x], A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1), i = y * 2 * W2 + x * 2;
+        o[i] = C === A && C !== D && A !== B ? A : P;
+        o[i + 1] = A === B && A !== C && B !== D ? B : P;
+        o[i + W2] = D === C && D !== B && C !== A ? C : P;
+        o[i + W2 + 1] = B === D && B !== A && D !== C ? D : P;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  return ready(t, w, h);
+}
+
+/**
+ * A picture drawn with twice the detail. Shapes are given in game units (halves allowed) and painted on a
+ * grid twice as fine, so curves come out smoother. Only for the sharper game; `hd` tells sheet() not to double it.
+ */
+export class HPX extends PX {
+  constructor(w, h) { super(w * 2, h * 2); this.hd = true; this.lw = w; this.lh = h; }
+  R(x, y, w, h, c) { return this.rect(Math.round(x * 2), Math.round(y * 2), Math.round(w * 2), Math.round(h * 2), c); }
+  E(cx, cy, rx, ry, c) { return this.ell(cx * 2, cy * 2, rx * 2, ry * 2, c); }
+  P(pts, c) { return this.poly(pts.map(([x, y]) => [x * 2, y * 2]), c); }
+  /** A line `t` game units thick. */
+  L(x0, y0, x1, y1, c, t = 0.5) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)), r = Math.max(0.5, t);
+    for (let i = 0; i <= n; i++) { const k = i / n; if (r <= 0.5) this.set((x0 + (x1 - x0) * k) * 2, (y0 + (y1 - y0) * k) * 2, c); else this.ell((x0 + (x1 - x0) * k) * 2, (y0 + (y1 - y0) * k) * 2, r, r, c); }
+    return this;
+  }
+  D(x, y, c) { return this.set(Math.round(x * 2), Math.round(y * 2), c); }
+  /** Paste a picture drawn the old size (doubled and smoothed) at a spot given in game units. */
+  S(px, x, y) { return this.stamp(px.hd ? px : bevel(double(px)), Math.round(x * 2), Math.round(y * 2)); }
 }

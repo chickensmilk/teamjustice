@@ -6,11 +6,11 @@ import { Touch } from './touch.js';
 const K = Phaser.Input.Keyboard.KeyCodes;
 const ONE = [{
   left: [K.LEFT, K.A], right: [K.RIGHT, K.D], down: [K.DOWN, K.S],
-  jump: [K.SPACE, K.UP, K.W, K.Z], power: [K.X, K.F, K.ENTER, K.J], swap: [K.C, K.Q, K.SHIFT, K.K],
+  jump: [K.SPACE, K.UP, K.W, K.Z], power: [K.X, K.F, K.ENTER, K.J], swap: [K.C, K.Q, K.SHIFT, K.K], item: [K.V, K.E],
 }];
 const TWO = [
-  { left: [K.LEFT], right: [K.RIGHT], down: [K.DOWN], jump: [K.UP, K.SPACE], power: [K.ENTER, K.PERIOD, K.L], swap: [K.FORWARD_SLASH, K.COMMA, K.P] },
-  { left: [K.A], right: [K.D], down: [K.S], jump: [K.W], power: [K.F, K.G], swap: [K.Q, K.E] },
+  { left: [K.LEFT], right: [K.RIGHT], down: [K.DOWN], jump: [K.UP, K.SPACE], power: [K.ENTER, K.PERIOD, K.L], swap: [K.FORWARD_SLASH, K.COMMA, K.P], item: [K.SEMICOLON] },
+  { left: [K.A], right: [K.D], down: [K.S], jump: [K.W], power: [K.F, K.G], swap: [K.Q, K.E], item: [K.R] },
 ];
 export const HELP = {
   1: { move: 'the ARROW KEYS', jump: 'SPACE', power: 'X', swap: 'C', down: 'the DOWN ARROW' },
@@ -33,6 +33,7 @@ export function makePads(scene, players) {
       powerJust: () => { const a = just(k.power), b = tap('power'); return a || b; },
       swapJust: () => { const a = just(k.swap), b = tap('swap'); return a || b; },
       downJust: () => { const a = just(k.down), b = tap('down'); return a || b; },
+      itemJust: () => { const a = just(k.item), b = tap('item'); return a || b; },
     };
   });
   // keys and buttons that move a conversation along (only ask while one is showing: asking uses the press up)

@@ -1,5 +1,6 @@
 // Everything the game remembers between scenes (and between visits, through the browser's storage).
-const KEY = 'team-justice-save-v1';
+// each game on the site keeps its own saved game: a page can name its own with window.__TJ = { save: '...' }
+const KEY = (typeof window !== 'undefined' && window.__TJ && window.__TJ.save) || 'team-justice-save-v1';
 
 export const G = {
   players: 1,

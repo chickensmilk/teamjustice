@@ -35,6 +35,7 @@ const POSES = [
 
 function topper(p, id, def, b, t, pose) {
   const y = b; // everything on the head moves with the bob
+  if (def.topper) { def.topper(p, y, t, pose, def); return; } // heroes added by another game bring their own
   switch (id) {
     case 'inferno': {
       const hs = t ? [2, 4, 3, 5, 4, 3, 5, 3, 4, 2] : [3, 3, 5, 3, 5, 4, 3, 5, 2, 3];
@@ -130,6 +131,8 @@ function drawHero(id, def, pose) {
   p.rect(8, 22 + b, 8, 1, D); p.rect(11, 22 + b, 2, 2, D);
   // chest emblem
   p.rect(10, 18 + b, 4, 2, def.emblem); p.set(11, 20 + b, def.emblem); p.set(12, 20 + b, def.emblem);
+
+  if (def.outfit) def.outfit(p, b, t, pose, def); // extra clothes over the suit
 
   // head
   p.rect(6, 6 + b, 12, 10, M);

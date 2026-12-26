@@ -22,7 +22,7 @@ const who = (a, b, key) => (a[key] ? [a, b] : [b, a]);
 const LIQUID = [T.MAGMA, T.WATER]; // sinking into these hurts; Icy can freeze them
 const BAD_FLOOR = [T.ZAP, T.SPIKE, T.LASER]; // standing on these hurts
 // What each hero's power looks like when it flies. Light and animal powers don't fire a shot.
-const SHOTS = {
+export const SHOTS = {
   fire: { tex: 'fireball', anim: 'fireball_fly', v: 240, life: 0.7, sfx: 'fire', pop: [0xff9a1f, 0xffe14d], flip: true },
   water: { tex: 'bubble', v: 160, life: 0.95, sfx: 'water', pop: [0x9fe8ff, 0xffffff] },
   bolt: { tex: 'boltshot', anim: 'boltshot_fly', v: 330, life: 0.5, sfx: 'bolt', pop: [0x4fa8ff, 0xffffff], flip: true, pierce: true },
@@ -89,7 +89,7 @@ export class Play extends Phaser.Scene {
     ph.add.collider(this.shots, this.solids, (a, b) => { const [s, c] = who(a, b, 'isShot'); if (c.weak) { if (c.weak === s.kind) this.breakWall(c); else if (c.tip) this.hint(c.tip); } this.popShot(s); });
     ph.add.overlap(this.shots, this.sprouts, (a, b) => { const [s, z] = who(a, b, 'isShot'); if (s.kind === 'plant') { this.growSprout(z); this.popShot(s); } else if (!z.done) this.hint("A SPROUT! ONLY PLANT WOMAN'S\nSEEDS CAN MAKE IT GROW!"); });
     ph.add.overlap(this.shots, this.fires, (a, b) => { const [s, f] = who(a, b, 'isShot'); if (s.kind === 'water' && f.douse !== false) { this.douse(f); this.popShot(s); } });
-    ph.add.overlap(this.shots, this.enemies, (a, b) => { const [s, e] = who(a, b, 'isShot'); if (e.dead || e.stun > 0 || !s.active || s.hitList.includes(e)) return; e.hit(s.kind, s.x); if (s.pierce) s.hitList.push(e); else this.popShot(s); });
+    ph.add.overlap(this.shots, this.enemies, (a, b) => { const [s, e] = who(a, b, 'isShot'); if (e.dead || e.stun > 0 || !s.active || s.hitList.includes(e) || e.k.gentle) return; e.hit(s.kind, s.x); if (s.pierce) s.hitList.push(e); else this.popShot(s); });
     ph.add.overlap(this.shots, this.orbs, (a, b) => { const [s, o] = who(a, b, 'isShot'); this.popShot(s); this.popOrb(o); });
     ph.add.overlap(this.heroes, this.enemies, (a, b) => { const [h, e] = who(a, b, 'isHero'); this.heroVsEnemy(h, e); });
     ph.add.overlap(this.heroes, this.fires, (a, b) => { const [h, f] = who(a, b, 'isHero'); this.hurt(h, f.x); });
@@ -161,7 +161,7 @@ export class Play extends Phaser.Scene {
       case 'firewall': stack(this.fires, 'firewall', e.h || 1, (s) => { s.play({ key: 'fire_burn', startFrame: Math.floor(Math.random() * 2) }); s.body.setSize(8, 16).setOffset(4, 0); }); break;
       case 'spikydoor': if (!G.flags.door) this.doorParts = stack(this.solids, 'spikydoor', e.h || 3, (s) => { s.kind = 'spiky'; }); this.doorAt = { x, y, h: e.h || 3 }; break;
       case 'sign': this.add.image(x, y, 'signpost').setOrigin(0.5, 1).setDepth(6); this.signs.push({ x, y, text: e.text }); break;
-      case 'deco': { const s = this.add.sprite(x, y, e.tex, e.frame || 0).setOrigin(0.5, 1).setDepth(e.depth ?? 3).setScale(e.scale || 1).setFlipX(!!e.flip).setVisible(!e.hidden); if (e.anim) s.play(e.anim); if (e.id) this.npcs[e.id] = s; break; }
+      case 'deco': { const s = this.add.sprite(x, y, e.tex, e.frame || 0).setOrigin(0.5, 1).setDepth(e.depth ?? 3).setScale(e.scale || 1).setFlipX(!!e.flip).setVisible(!e.hidden); if (e.anim) s.play(e.anim); if (e.tint) s.setTint(e.tint); if (e.alpha !== undefined) s.setAlpha(e.alpha); if (e.id) this.npcs[e.id] = s; break; }
       case 'door': if (!e.hidden) this.add.image(x, y, 'door_' + e.kind).setOrigin(0.5, 1).setDepth(4); this.interacts.push({ x, y, prompt: e.prompt, fn: e.fn, id: e.id }); break;
       case 'touch': this.touches.push({ x, y: y - 12, r: e.r || 18, tall: e.tall, once: e.once !== false, cool: e.cool, fn: () => e.fn(this) }); break;
       case 'trigger': this.triggers.push({ x: e.x * TS, fn: e.fn, done: false }); break;
@@ -416,6 +416,11 @@ export class Play extends Phaser.Scene {
       h.airBoost = false; h.body.setVelocityY(-255 * g);
       this.burst(h.x, h.y, { tints: [0xe8dcff, 0xffffff], n: 8, speed: 70, life: 300, grav: 0 });
     }
+    this.shoot(h, kind);
+  }
+  /** Send a shot of one kind flying from a hero. */
+  shoot(h, kind) {
+    const dir = h.facing, strong = hasPets(), g = h.g || 1;
     const d = SHOTS[kind];
     const s = this.physics.add.sprite(h.x + dir * 12, h.y - 13 * g, d.tex, 0).setDepth(22);
     s.isShot = true; s.kind = kind; s.seed = Math.random() * 6; s.pierce = !!d.pierce; s.spin = !!d.spin; s.hitList = []; s.pop = d.pop;
@@ -525,9 +530,11 @@ export class Play extends Phaser.Scene {
   checkHazards(h) { if (this.inHazard(h, h.onFloor)) this.fallOut(h); }
   heroVsEnemy(h, e) {
     if (e.dead || this.paused) return;
+    if (e.k.gentle) return; // a peaceful animal: it never hurts anyone
     if (e.stun > 0) { e.hp = 0; e.die(); h.body.setVelocityY(-190); return; }
     if (h.g > 0 && h.body.velocity.y > 20 && h.body.bottom <= e.body.top + 12) { e.hit('stomp'); h.body.setVelocityY(h.pad.jump() ? -300 : -210); return; }
     if (h.form && (FRIENDS[h.form] || []).includes(e.kind)) return; // Polly looks like one of them
+    if (e.charm > 0) return; // charmed: a friend for now
     this.hurt(h, e.x);
   }
   heroVsBoss(h) {

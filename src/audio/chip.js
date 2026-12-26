@@ -540,6 +540,8 @@ const SFX = {
   },
 };
 export const SFX_NAMES = Object.keys(SFX);
+// Other games on the site add their own sounds: SFX.name = (t, out) => { tone(out, ...); noise(out, ...); }
+export { SFX, tone, noise, seq, rep, arp, prog };
 
 // ---------------------------------------------------------------- engine
 let muted = false;

@@ -5,7 +5,7 @@ import { label, W, H } from './ui.js';
 import { Touch } from './touch.js';
 
 // People who talk but aren't heroes.
-const CAST = {
+export const CAST = {
   mischief: { name: 'KING MISCHIEF', color: '#ff8af0', tex: 'mischief', scale: 1 },
   blob: { name: 'SHRINE GUARD', color: '#9af07a', tex: 'blob', scale: 1 },
   diary: { name: "THE MAYOR'S DIARY", color: '#ffe98a', tex: 'book', scale: 2 },
