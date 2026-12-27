@@ -50,6 +50,7 @@ export class Hud {
     this.keyIcon.setVisible(!!G.flags.key && !G.flags.door);
     const heroes = this.scene.heroes || [];
     Touch.setLabels(heroes[0] && heroes[0].heroId === 'polly' ? { power: 'MORPH' } : {});
+    Touch.setPower(heroes[0] ? heroes[0].def.power : '');
     this.names.forEach((n, i) => {
       const h = heroes[i];
       if (!h) return n.setText('');

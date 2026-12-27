@@ -48,7 +48,7 @@ export class Play extends Phaser.Scene {
     this.paused = false; this.leaving = false; this.heroes = []; this.followers = []; this.interacts = []; this.triggers = [];
     this.touches = []; this.signs = []; this.flags = []; this.zone = null; this.bgSets = {}; this.boss = null; this.bossTries = 0;
     this.npcs = {}; this.ghosts = []; this.bossDef = null; this.carry = null;
-    Touch.clear(); Touch.setGo(false); Touch.setPlay(true); Touch.setLabels();
+    Touch.clear(); Touch.setGo(false); Touch.setPlay(true); Touch.setLabels(); Touch.combo = false;
     // this scene object is used again for every level, so forget what the last level left behind
     this.pedestal = null; this.guard = null; this.doorParts = null; this.doorAt = null; this.arena = null; this.weather = null; this.nearDoor = null; this.starPlaced = false;
     this.hintT = 0; this.toastT = 0; this.readDiary = false; this.t = 0;

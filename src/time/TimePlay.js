@@ -111,7 +111,12 @@ export class TimePlay extends Play {
       if (had) this.L.onStart = show; else this.time.delayedCall(450, show);
     }
   }
-  showTricks(done) { this.dialog.showCard('SECRET TRICKS OF THE LEAGUE OF NICENESS', trickLines(), done || (() => 0)); }
+  showTricks(done) {
+    this.dialog.showCard('SECRET TRICKS OF THE LEAGUE OF NICENESS', trickLines(), () => {
+      if (Touch.enabled) this.say2('ONE THUMB CAN PRESS 2 BUTTONS AT ONCE:\nPUT IT RIGHT WHERE THEY TOUCH', 4.5);
+      if (done) done();
+    });
+  }
 
   // ------------------------------------------------------------ the pocket: gadget, shield, power (and snacks)
   buildInv() {
@@ -132,6 +137,17 @@ export class TimePlay extends Play {
       g.setInteractive(new Phaser.Geom.Rectangle(bx, by, 78, 12), Phaser.Geom.Rectangle.Contains).on('pointerdown', use);
     }
   }
+  /** One of the little pictures from the pocket as a data URL, for the round GADGET button on a touch screen. */
+  iconUrl(frame) {
+    const made = this.game.iconUrls || (this.game.iconUrls = {});
+    if (!made[frame] && Touch.enabled) {
+      const f = this.textures.getFrame('icons', frame), img = f.source.image, k = img.width / f.source.width; // k: 2 for a sharper texture
+      const c = document.createElement('canvas'); c.width = f.cutWidth * k; c.height = f.cutHeight * k;
+      c.getContext('2d').drawImage(img, f.cutX * k, f.cutY * k, c.width, c.height, 0, 0, c.width, c.height);
+      made[frame] = c.toDataURL();
+    }
+    return made[frame] || '';
+  }
   paintInv() {
     if (!this.inv) return;
     const inv = G.inv, h = this.heroes[0], ic = this.inv.icons;
@@ -140,7 +156,7 @@ export class TimePlay extends Play {
     ic[2].setFrame(ICON[h.def.power] ?? 0);
     this.inv.slots[1].setFrame(inv.shield && inv.shieldHp > 0 ? 1 : 0);
     this.inv.snacks.forEach((s, i) => s.setVisible(i < inv.snacks.length).setFrame(ITEMS[inv.snacks[i] || 'apple'].icon));
-    Touch.setItem('GADGET'); // always there: with an empty pocket it says where to get a gadget
+    Touch.setItem('GADGET', inv.item ? this.iconUrl(ITEMS[inv.item].icon) : ''); // always there: with an empty pocket it says where to get a gadget
   }
   /** A shop: put things in the cart, then pay for all of them at the end. */
   openShop(title, ids) {
@@ -292,6 +308,7 @@ export class TimePlay extends Play {
   heroButtons(h, dt) {
     const pad = h.pad, now = this.t, B = h.btn || (h.btn = { on: false, t: 0, used: false, jpWas: false, jpAt: -9, pwAt: -9 });
     const pwJ = pad.powerJust(), swJ = pad.swapJust(), pw = pad.power(), sw = pad.swap(), jp = pad.jump(), tricks = this.tricks;
+    Touch.combo = tricks; // on a touch screen, one thumb on the join between two buttons presses both
     const jpJ = jp && !B.jpWas; B.jpWas = jp;
     if (jpJ) B.jpAt = now;
     if (pwJ) B.pwAt = now;
