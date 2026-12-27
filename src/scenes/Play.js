@@ -304,7 +304,7 @@ export class Play extends Phaser.Scene {
     if (this.boss && this.arena && heroes.some((h) => h.x >= (this.arena[0] + 4) * TS && h.x <= (this.arena[1] + 1) * TS)) this.bossStart(); // only inside the arena itself: other rooms can lie further right
     if (this.guard) this.guard.setFlipX(heroes[0].x < this.guard.x);
   }
-  interact() { if (this.nearDoor && !this.paused && !this.leaving) { Chip.sfx('door'); this.nearDoor.fn(this); } }
+  interact(h) { if (this.nearDoor && !this.paused && !this.leaving) { Chip.sfx('door'); this.nearDoor.fn(this, h); } } // `h`: the hero whose player pressed the button
 
   updateFollowers(dt) {
     for (const f of this.followers) {
@@ -338,7 +338,7 @@ export class Play extends Phaser.Scene {
   keepTogether() {
     const [a, b] = this.heroes;
     if (Math.abs(a.x - b.x) > 330 || Math.abs(a.y - b.y) > 240) {
-      const back = a.x < b.x ? a : b, front = back === a ? b : a;
+      const back = (a.x < b.x) !== !!this.L.left ? a : b, front = back === a ? b : a; // (a level that runs right to left says so)
       back.place(front.safe.x, front.safe.y); back.invuln = 1.2;
       Chip.sfx('pop'); this.burst(back.x, back.y - 12, { tints: [0x9fe8ff, 0xffffff], n: 12, speed: 80, life: 400, grav: 0 });
     }

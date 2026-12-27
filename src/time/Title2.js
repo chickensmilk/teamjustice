@@ -1,14 +1,14 @@
 // Title screen of Traveling Through Time.
 import Phaser from 'phaser';
-import { G, loadGame, saveMuted } from '../state.js';
+import { G, loadGame, saveMuted, savedPlayers } from '../state.js';
 import { Chip } from '../audio/chip.js';
 import { label, W, H } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
 import { freshInv } from './TimePlay.js';
 
 /** A brand new game: Inferno on his day off, with empty pockets. */
-export function newTimeGame() {
-  Object.assign(G, { players: 1, mode: 'normal', clock: 0, clockStage: null, lives: 3, hearts: 3, gems: 0, heroes: ['inferno'], active: ['inferno', 'inferno'],
+export function newTimeGame(players = 1) {
+  Object.assign(G, { players, mode: 'normal', clock: 0, clockStage: null, lives: 3, hearts: 3, gems: 0, heroes: ['inferno'], active: ['inferno', 'inferno'],
     level: 'village', cp: null, flags: {}, cleared: {}, pets: false, t: {}, inv: freshInv() });
 }
 function hasTimeSave() {
@@ -34,15 +34,18 @@ export class Title2 extends Phaser.Scene {
     this.items = []; this.sel = 0; this.gap = Touch.enabled ? 26 : 18;
     this.heading = label(this, W / 2, 96, '', { ox: 0.5, color: '#ffe14d', align: 'center' });
     const saved = hasTimeSave();
-    const fresh = () => {
-      const go = () => { newTimeGame(); this.begin(false); };
+    const fresh = (n) => () => {
+      const go = () => { newTimeGame(n); this.begin(false); };
       if (!saved) return go();
       this.menu('START OVER? YOUR SAVED GAME\nWILL BE REPLACED', [{ text: 'NO, KEEP MY GAME', go: () => this.root() }, { text: 'YES, START OVER', go }]);
     };
+    const cont = (n) => () => { loadGame(); G.players = n; this.begin(true); };
+    // two players share one keyboard, so a touch screen goes straight to one player. A friend can join (or leave) a saved game.
+    const ask = (go, sel = 0) => (Touch.enabled ? go(1) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: go(1) }, { text: '2 PLAYERS', go: go(2) }, { text: 'GO BACK', go: () => this.root() }], sel));
     this.root = () => {
       const items = [];
-      if (saved) items.push({ text: 'CONTINUE', go: () => { loadGame(); G.players = 1; this.begin(true); } });
-      items.push({ text: 'NEW GAME', go: fresh });
+      if (saved) items.push({ text: 'CONTINUE', go: ask(cont, savedPlayers() - 1) });
+      items.push({ text: 'NEW GAME', go: ask(fresh) });
       items.push({ text: 'MORE GAMES', go: () => { this.started = true; window.location.href = '../'; } });
       this.menu('', items);
     };
@@ -72,6 +75,7 @@ export class Title2 extends Phaser.Scene {
   choose() { if (this.started) return; Chip.unlock(); Chip.sfx('select'); this.items[this.sel].go(); }
   begin(cont) {
     this.started = true;
+    this.registry.set('show2p', G.players === 2); // the first level shows who has which keys
     this.cameras.main.fadeOut(300);
     this.time.delayedCall(320, () => this.scene.start('Play', cont ? { level: G.level, cp: !!G.cp } : { level: 'village' }));
   }

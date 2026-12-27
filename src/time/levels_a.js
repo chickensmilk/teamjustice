@@ -8,7 +8,7 @@ import { keys } from '../level/levels.js';
 import { label, W, H, hex } from '../game/ui.js';
 import { HEROES } from '../gfx/heroes.js';
 import { Touch } from '../game/touch.js';
-import { NINE, trickSign } from './TimePlay.js';
+import { NINE, trickSign, btn } from './TimePlay.js';
 
 const TS = 16;
 const nop = () => {};
@@ -28,7 +28,7 @@ export function village(present) {
   b.ent('door', 34, g, { hidden: true, prompt: 'GADGET SHOP', fn: (sc) => sc.openShop('GADGET SHOP', GADGETS) });
   b.ent('deco', 45, g, { tex: 'foodcart' }).ent('deco', 48, g, { tex: 'villager', frame: 2, flip: true, depth: 4 });
   b.ent('door', 45, g, { hidden: true, prompt: 'FOOD CART', fn: (sc) => sc.openShop('FOOD CART', FOOD) });
-  b.ent('sign', 29, g, { text: present ? 'PEACE DAY SALE! Stock up on gadgets, shields and snacks before the next trip.' : `Stand at a shop and press ${keys('down')}. You can carry ONE gadget, ONE shield and your power. Use your gadget with ${Touch.enabled ? 'its own button' : 'V'}.` });
+  b.ent('sign', 29, g, { text: present ? 'PEACE DAY SALE! Stock up on gadgets, shields and snacks before the next trip.' : G.players === 2 ? `SHOPS: press ${btn('down')} at one. You carry ONE gadget and ONE shield. Gadget key: ${btn('item')}.` : `Stand at a shop and press ${keys('down')}. You can carry ONE gadget, ONE shield and your power. Use your gadget with ${Touch.enabled ? 'its own button' : 'V'}.` });
   // houses, things to climb and gems to spend
   [58, 71, 85, 99].forEach((x, i) => b.ent('deco', x, g, { tex: 'house', flip: i % 2 === 1 }));
   b.gemRow(26, g - 1, 3).gemRow(39, g - 1, 4).gemRow(52, g - 1, 3);
@@ -60,7 +60,7 @@ export function village(present) {
     init(sc) {
       if (present) return;
       const y = g * TS;
-      sc.wanderer('water', 51 * TS, y, 40, ['Hi Inferno! I am giving the flowers a drink.', 'They said thank you. I think.']);
+      if (G.players === 1) sc.wanderer('water', 51 * TS, y, 40, ['Hi Inferno! I am giving the flowers a drink.', 'They said thank you. I think.']); // with two players she is out walking with Inferno
       sc.wanderer('polly', 68 * TS, y, 46, ['I turned into a cat to nap in the sun. Then into a dog to chase myself.', 'It has been a very busy day off.']);
       sc.wanderer('gust', 88 * TS, y, 40, ['I am flying a kite without a kite. It is just wind.', 'It is going great.']);
       sc.wanderer('boulder', 107 * TS, y, 0, ['I am practicing standing very still.', 'I am the best at it.']); // and he really does stand still
@@ -82,6 +82,7 @@ export function village(present) {
       sc.dialog.say([
         { who: 'inferno', text: 'No alarms. No villains. A whole day off!' },
         { who: 'inferno', text: 'I will walk around the village, get some supplies, and then see what everyone is doing back at the base.' },
+        ...(G.players === 2 ? [{ who: 'water', text: 'I am coming with you! The flowers by the shops look thirsty.' }] : []),
       ]);
     } };
 }
@@ -123,7 +124,7 @@ export function base() {
   b.ent('deco', 47, F2, { tex: 'sofa', tint: 0xff9a9a }).ent('deco', 52, F2, { tex: 'shelf' }).ent('deco', 55, F2, { tex: 'lamp' }).ent('deco', 50, F2 - 3, { tex: 'window_base' });
   b.gemRow(46, F2 - 1, 3);
   // the basement: training room and the pets' den
-  b.ent('sign', 54, B1, { text: `TRAINING ROOM. Burn the crates with ${keys('power')} for gems!` });
+  b.ent('sign', 54, B1, { text: `TRAINING ROOM. Burn the crates with ${G.players === 2 ? "Inferno's fire" : keys('power')} for gems!` });
   [44, 40, 36].forEach((x, i) => b.ent('crate', x, B1, { h: 1 + (i % 2) }).gemRow(x - 2, B1 - 1, 2));
   b.plat(28, B1 - 3, 4).gemRow(28, B1 - 4, 4).ent('heart', 22, B1 - 1);
   b.ent('deco', 12, B1, { tex: 'dragon', anim: 'dragon_fly', depth: 6 }).ent('deco', 8, B1, { tex: 'axolotl', anim: 'axolotl_walk', depth: 6 }).ent('deco', 15, B1, { tex: 'locker' }).ent('deco', 17, B1, { tex: 'locker' });
@@ -250,7 +251,7 @@ export function hq() {
   return { ...b.done(), save: false, stage: 'village', pick: nop, noBar: true,
     onStart(sc) {
       const h = sc.heroes[0], y = 11 * TS, el = sc.actor('electro', h.x + 20, y);
-      const rest = ['water', 'plant', 'polly', 'gust', 'icy', 'shine', 'boulder'].map((id, i) => sc.actor(id, 31 * TS + i * 16, y, { flip: true }));
+      const rest = ['water', 'plant', 'polly', 'gust', 'icy', 'shine', 'boulder'].filter((id) => !sc.heroes.some((q) => q.heroId === id)).map((id, i) => sc.actor(id, 31 * TS + i * 16, y, { flip: true }));
       sc.cut([
         sc.sAll(sc.sWalk(el, 8 * TS), sc.sWalk(h, 6 * TS), ...rest.map((a, i) => sc.sWalk(a, (11.5 + i * 2.2) * TS, 120))),
         sc.sSay([
@@ -275,8 +276,7 @@ export function wormhole() {
   b.zone(0, 24, { bg: 'space', music: 'wormhole' });
   return { ...b.done(), save: false, stage: 'village', noFollow: true, noBar: true, pick: nop, onPower: () => true,
     init(sc) {
-      const h = sc.heroes[0];
-      h.frozen = true; h.setVisible(false);
+      sc.heroes.forEach((h) => { h.frozen = true; h.setVisible(false); });
       const S = sc.worm = { t: 0, g: sc.add.graphics().setScrollFactor(0).setDepth(100), team: [], cry: 0, done: false };
       NINE.forEach((id, i) => S.team.push(sc.add.sprite(W / 2, H / 2, 'hero_' + id, 9).setScrollFactor(0).setDepth(110 + i)));
       S.stars = sc.add.particles(W / 2, H / 2, 'px', { speed: { min: 60, max: 220 }, angle: { min: 0, max: 360 }, lifespan: 900, frequency: 22, scale: { start: 0.4, end: 1.6 }, tint: [0xffffff, 0xc08cff, 0x7fd4ff], alpha: { start: 0, end: 1 } }).setScrollFactor(0).setDepth(105);

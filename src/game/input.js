@@ -9,7 +9,7 @@ const ONE = [{
   jump: [K.SPACE, K.UP, K.W, K.Z], power: [K.X, K.F, K.ENTER, K.J], swap: [K.C, K.Q, K.SHIFT, K.K], item: [K.V, K.E],
 }];
 const TWO = [
-  { left: [K.LEFT], right: [K.RIGHT], down: [K.DOWN], jump: [K.UP, K.SPACE], power: [K.ENTER, K.PERIOD, K.L], swap: [K.FORWARD_SLASH, K.COMMA, K.P], item: [K.SEMICOLON] },
+  { left: [K.LEFT], right: [K.RIGHT], down: [K.DOWN], jump: [K.UP, K.SPACE], power: [K.ENTER, K.PERIOD, K.L], swap: [K.FORWARD_SLASH, K.COMMA, K.P, K.K], item: [K.SEMICOLON, K.J] },
   { left: [K.A], right: [K.D], down: [K.S], jump: [K.W], power: [K.F, K.G], swap: [K.Q, K.E], item: [K.R] },
 ];
 export const HELP = {
@@ -17,6 +17,12 @@ export const HELP = {
   2: [{ move: 'the ARROW KEYS', jump: 'UP', power: 'ENTER', swap: '/', down: 'DOWN' }, { move: 'A and D', jump: 'W', power: 'F', swap: 'Q', down: 'S' }],
   touch: { move: 'the ARROW buttons', jump: 'the JUMP button', power: 'the POWER button', swap: 'the SWAP button', down: 'the GO button' },
 };
+
+// The second game names one key for each button: player one's left hand rests on J K L, player two's right hand on F and R.
+export const KEYS2 = [
+  { move: 'ARROWS', jump: 'UP', power: 'L', swap: 'K', item: 'J', down: 'DOWN' },
+  { move: 'A D', jump: 'W', power: 'F', swap: 'Q', item: 'R', down: 'S' },
+];
 
 export function makePads(scene, players) {
   const kb = scene.input.keyboard;

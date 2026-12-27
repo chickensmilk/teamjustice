@@ -239,7 +239,7 @@ export function runback() {
   ], () => launch(sc, () => { G.t.worm = 'collapse'; saveGame(); sc.goto('wormhole'); })) });
   b.rect(0, 0, 1, 22, T.DARK);
   b.zone(0, 132, { bg: 'darkfuture', music: 'kingboss', title: 'RUN!', sub: 'BACK TO THE TIME MACHINE' });
-  return { ...b.done(), stage: 'runback',
+  return { ...b.done(), stage: 'runback', left: true,
     init(sc) { sc.heroes.forEach((h) => { h.facing = -1; h.setFlipX(true); }); },
     onStart(sc) { sc.say2(G.t.plot ? 'THE SKY IS CRACKING! GET TO THE TIME MACHINE!' : 'THE ALARM! RUN LEFT, BACK TO THE TIME MACHINE!', 3.5); } };
 }
@@ -254,7 +254,7 @@ export function plot() {
   [6, 14, 19].forEach((x) => b.ent('deco', x, g - 4, { tex: 'darkbanner', anim: 'darkbanner_wave', depth: 1 }));
   b.zone(0, 26, { bg: 'castlein', music: 'plot', title: 'MEANWHILE...' });
   return { ...b.done(), save: false, stage: 'runback', noFollow: true, noBar: true, noTricks: true, pick: nop, onPower: () => true,
-    init(sc) { const h = sc.heroes[0]; h.frozen = true; h.setVisible(false); },
+    init(sc) { sc.heroes.forEach((h) => { h.frozen = true; h.setVisible(false); }); },
     onStart(sc) {
       const y = g * TS;
       const king = sc.add.sprite(9 * TS + 8, y, 'gking', 5).setOrigin(0.5, 1).setDepth(5);
@@ -338,13 +338,14 @@ export function collapse() {
         { who: 'inferno', text: 'Everything is crumbling! We have to get out of here as fast as we can. Head for the present. GO, GO, GO!' },
       ], go);
     },
-    onRespawn(sc) { const C = sc.fold; C.x = sc.heroes[0].x - 240; C.shards.forEach((s) => s.destroy()); C.shards = []; C.go = true; foldPlace(sc); },
+    onRespawn(sc) { const C = sc.fold; C.x = Math.min(...sc.heroes.map((q) => q.x)) - 240; C.shards.forEach((s) => s.destroy()); C.shards = []; C.go = true; foldPlace(sc); },
     tick(sc, dt) {
-      const C = sc.fold, h = sc.heroes[0], floor = g * TS;
+      const C = sc.fold, floor = g * TS;
       if (!C.go || C.out) return;
+      const last = sc.heroes.reduce((a, c) => (c.x < a.x ? c : a)), h = sc.heroes[Math.floor(sc.t / 3) % sc.heroes.length]; // the one at the back, and the one the sky is falling on just now
       // the crack in time eats the world from the left
-      C.x = Math.max(C.x + WALL_SPEED * dt, h.x - WALL_GAP);
-      if (C.x - 18 > h.x) { sc.hurt(h, C.x); C.x = h.x - 120; }
+      C.x = Math.max(C.x + WALL_SPEED * dt, last.x - WALL_GAP);
+      if (C.x - 18 > last.x) { sc.hurt(last, C.x); C.x = last.x - 120; }
       foldPlace(sc);
       sc.enemies.getChildren().slice().forEach((e) => { if (e.x < C.x - 30) e.destroy(); });
       // bits of the sky fall down
@@ -356,7 +357,8 @@ export function collapse() {
       }
       C.shards = C.shards.filter((s) => {
         s.y += s.vy * dt;
-        if (Math.abs(s.x - h.x) < 9 && Math.abs(s.y - (h.y - 12)) < 13) { sc.hurt(h, s.x); s.y = floor; }
+        const hit = sc.heroes.find((q) => Math.abs(s.x - q.x) < 9 && Math.abs(s.y - (q.y - 12)) < 13);
+        if (hit) { sc.hurt(hit, s.x); s.y = floor; }
         if (s.y < floor - 4) return true;
         sc.burst(s.x, floor - 4, { tints: [0xc08cff, 0x7fd4ff, 0xffffff], n: 6, speed: 60, life: 300 }); s.destroy();
         return false;
@@ -408,23 +410,25 @@ export function finale() {
     onFlash(sc, h) { const F = sc.fin; if (F.phase === 1) F.donuts.forEach((d) => { if (!d.gone && Math.hypot(d.x - h.x, d.y - (h.y - 12)) < 84) smash(sc, d, 'light', true); }); },
     onWave(sc, w) { const F = sc.fin; if (F.phase === 1) F.donuts.forEach((d) => { if (!d.gone && Math.abs(d.x - w.x) < 34) smash(sc, d, 'wave', true); }); },
     tick(sc, dt) {
-      const F = sc.fin, h = sc.heroes[0], floor = g * TS;
+      const F = sc.fin, floor = g * TS;
       if (F.phase === 1) {
         for (const d of F.donuts) {
           if (d.gone) continue;
           d.spr.y = d.y + Math.sin(sc.t * 5 + d.i) * 1.5; // they wobble, looking tasty
           if (d.safe > 0) { d.safe -= dt; continue; }
           for (const s of sc.shots.getChildren().slice()) if (s.active && Math.abs(s.x - d.x) < 12 && Math.abs(s.y - d.y) < 18) { const kind = s.kind; sc.popShot(s); smash(sc, d, kind); break; }
-          if (!d.gone && h.body.velocity.y > 40 && Math.abs(h.x - d.x) < 11 && h.y > d.y - 14 && h.y < d.y + 6) { h.body.setVelocityY(-210); smash(sc, d, 'stomp', true); }
+          const on = d.gone ? null : sc.heroes.find((q) => q.body.velocity.y > 40 && Math.abs(q.x - d.x) < 11 && q.y > d.y - 14 && q.y < d.y + 6);
+          if (on) { on.body.setVelocityY(-210); smash(sc, d, 'stomp', true); }
         }
         F.stare -= dt;
         if (F.stare <= 0) { F.stare = rnd(1.2, 2.4); const n = sc.npcs['nb' + Math.floor(Math.random() * 4)]; pop(sc, n.x, n.y - 30, STARES[Math.floor(Math.random() * STARES.length)], '#ffffff'); }
       } else if (F.phase === 2) {
         const gr = sc.npcs.gremlin;
         gr.x = 80 * TS + 8 + Math.sin(sc.t * 30) * 1; // shaking in his little boots
-        if (h.body.velocity.y > 40 && Math.abs(h.x - gr.x) < 13 && h.y > floor - 26 && h.y < floor - 4) return dogpile(sc, h);
+        const on = sc.heroes.find((q) => q.body.velocity.y > 40 && Math.abs(q.x - gr.x) < 13 && q.y > floor - 26 && q.y < floor - 4);
+        if (on) return dogpile(sc, on);
         F.nag -= dt;
-        if (F.nag <= 0 && Math.abs(h.x - gr.x) < 60) { F.nag = 4; sc.say2('JUMP ON HIM!', 2); }
+        if (F.nag <= 0 && sc.heroes.some((q) => Math.abs(q.x - gr.x) < 60)) { F.nag = 4; sc.say2('JUMP ON HIM!', 2); }
       }
     } };
 }
@@ -498,7 +502,7 @@ function dogpile(sc, h) {
   F.phase = 3;
   gr.x = gx; gr.setFrame(3); Chip.sfx('squash'); sc.cameras.main.shake(160, 0.008);
   pop(sc, gx, floor - 30, 'SQUISH!');
-  const team = sc.followers.filter((f) => f.kind === 'hero').map((f) => f.spr);
+  const team = [...sc.heroes.filter((q) => q !== h), ...sc.followers.filter((f) => f.kind === 'hero').map((f) => f.spr)]; // the other player's hero piles on first
   sc.followers.forEach((f) => { if (f.kind !== 'hero') f.spr.setVisible(false); });
   sc.followers = [];
   let rift, terry;
@@ -508,7 +512,7 @@ function dogpile(sc, h) {
       h.lifted = true; h.body.allowGravity = false; h.body.setVelocity(0, 0);
       sc.tweens.add({ targets: h, x: gx, y: floor - 8, duration: 200 });
       team.forEach((s, i) => {
-        if (s.body) s.body.enable = false;
+        if (s.isHero) { s.lifted = true; s.body.allowGravity = false; s.body.setVelocity(0, 0); } else if (s.body) s.body.enable = false;
         s.setDepth(21 + i * 0.1);
         sc.tweens.add({ targets: s, x: gx + ((i % 3) - 1) * 9, duration: 420, delay: 200 + i * 150 });
         sc.tweens.add({ targets: s, y: floor - 70, duration: 210, delay: 200 + i * 150, ease: 'Sine.easeOut',
@@ -521,7 +525,7 @@ function dogpile(sc, h) {
     sc.sWait(1700),
     sc.sDo(() => { // everybody climbs off and lines up
       gr.setVisible(false);
-      h.lifted = false;
+      sc.heroes.forEach((q) => { q.lifted = false; });
       [h, ...team].forEach((s, i) => sc.tweens.add({ targets: s, x: gx - 84 + i * 15, y: floor, duration: 420, delay: i * 40, onComplete: () => cheer(s) }));
     }),
     sc.sWait(900),

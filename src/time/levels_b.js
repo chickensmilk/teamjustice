@@ -9,10 +9,10 @@ import { Enemy } from '../game/Enemy.js';
 import { W } from '../game/ui.js';
 import { TREX } from './art_dino.js';
 import { ITEMS, trickSign } from './TimePlay.js';
+import { KEYS2 } from '../game/input.js';
 
 const TS = 16;
 const carve = (b, x0, x1, y0, y1) => b.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0);
-const gadgetKey = () => (Touch.enabled ? 'the gadget button' : 'V');
 
 // ================================================================ STAGE 2: THE PAST
 // What the heroes ask along the way, and what Electro (who cannot help explaining things) answers.
@@ -51,9 +51,10 @@ const ask = (key, before) => (sc) => { if (G.flags['ask_' + key]) return; G.flag
 
 // Ooma speaks the language of long ago. Nobody understands it without a translator.
 const OLD_WORDS = ['Zah! Tuk mora Ooma. Shen ka vu, ee?', 'Vu ka tala nok-nok! Ooma shen Niiz-nah Leeg.', 'Ee? Vu grah-grah RAWR? Nok! Grah-grah HSSSS.'];
-function talkOoma(sc) {
+function talkOoma(sc, who) {
   if (!sc.ooma || sc.leaving) return;
-  const h = sc.heroes[0], gadget = G.inv.item === 'translator', can = h.heroId === 'electro' || gadget;
+  // whoever is talking to her; with two players it is enough for either of them to be Electro
+  const h = sc.heroes.find((q) => q.heroId === 'electro') || who || sc.heroes[0], gadget = G.inv.item === 'translator', can = h.heroId === 'electro' || gadget;
   sc.ooma.setFlipX(h.x < sc.ooma.x);
   if (!can) {
     const n = (sc.oomaTries = (sc.oomaTries || 0) + 1);
@@ -75,7 +76,7 @@ function talkOoma(sc) {
 }
 function meetOoma(sc) {
   if (sc.ooma) return;
-  const h = sc.heroes[0], y = 16 * TS;
+  const h = sc.heroes.reduce((a, c) => (c.x > a.x ? c : a)), y = 16 * TS; // whoever is in front
   sc.cut([
     sc.sDo(() => { sc.ooma = sc.actor('ooma', h.x + 190, y, { flip: true }); }),
     sc.sWalk(() => sc.ooma, 247 * TS + 8),
@@ -166,13 +167,12 @@ export function past() {
       if (p.x > 152 * TS) p.x = 96 * TS;
       // Electro only explains the feathers once a raptor is actually running at them
       if (!G.flags.ask_feathers) {
-        const h = sc.heroes[0];
-        if (sc.enemies.getChildren().some((e) => e.kind === 'raptor' && !e.dead && !(e.stun > 0) && Math.abs(e.x - h.x) < 96 && Math.abs(e.y - h.y) < 28)) ask('feathers', () => Chip.sfx('chirp'))(sc);
+        if (sc.enemies.getChildren().some((e) => e.kind === 'raptor' && !e.dead && !(e.stun > 0) && sc.heroes.some((h) => Math.abs(e.x - h.x) < 96 && Math.abs(e.y - h.y) < 28))) ask('feathers', () => Chip.sfx('chirp'))(sc);
       }
     },
     onItem(sc, h, it) { // the translator gadget works when she is close enough to hear
       if (it !== 'translator' || !sc.ooma || Math.abs(h.x - sc.ooma.x) > 90) return false;
-      talkOoma(sc); return true;
+      talkOoma(sc, h); return true;
     },
     onStart(sc) {
       if (G.t.pastIntro) return;
@@ -240,7 +240,7 @@ export function cave() {
         G.t.league = true; G.t.tricks = true; [oo, mg, am, kn].forEach((a) => a.destroy());
         sc.joinAncient();
         sc.heroes.forEach((q) => sc.burst(q.x, q.y - 14, { tex: 'sparkle', tints: [0xffd23f, 0xffffff, 0xff7ab8], n: 16, speed: 110, life: 600, grav: 0 }));
-        sc.showTricks(() => sc.say2('THE ANCIENT LEAGUE JOINED THE TEAM!\n' + (Touch.enabled ? 'TAP A FACE AT THE TOP TO PLAY AS THEM' : 'KEYS 1 TO 4 PICK THEM. HOLD C FOR THE HERO MENU.'), 6));
+        sc.showTricks(() => sc.say2('THE ANCIENT LEAGUE JOINED THE TEAM!\n' + (Touch.enabled ? 'TAP A FACE AT THE TOP TO PLAY AS THEM' : G.players === 2 ? `HOLD ${KEYS2[0].swap} (P1) OR ${KEYS2[1].swap} (P2) FOR THE HERO MENU.` : 'KEYS 1 TO 4 PICK THEM. HOLD C FOR THE HERO MENU.'), 6));
       });
     } };
 }
@@ -264,7 +264,7 @@ function makeRex(sc, home, floor) {
   const trunk = sc.add.zone(home, floor, 112, 130); sc.physics.add.existing(trunk); trunk.body.allowGravity = false;
   const zzz = sc.add.image(home, floor, 'zzz').setDepth(30).setVisible(false);
   const R = { body, head, zone, trunk, zzz, home, floor, x: home, lean: 0, nod: 0, reach: 0, jaw: { x: home, y: floor }, neck: { x: -(TREX.neck.x - body.width / 2) * REX_SIZE, y: -(body.height - TREX.neck.y) * REX_SIZE },
-    hp: REX_HP, max: REX_HP, state: 'wait', timer: 0, fight: false, tries: 0, angry: false, took: 0, safe: 0, flash: 0, hot: 0, bites: 0, snore: 0, step: 0, t: 0 };
+    hp: REX_HP, max: REX_HP, aim: 0, state: 'wait', timer: 0, fight: false, tries: 0, angry: false, took: 0, safe: 0, flash: 0, hot: 0, bites: 0, snore: 0, step: 0, t: 0 };
   sc.physics.add.overlap(sc.shots, zone, (a, b) => rexShot(sc, R, a.isShot ? a : b, true));
   sc.physics.add.overlap(sc.shots, trunk, (a, b) => rexShot(sc, R, a.isShot ? a : b, false));
   // how far in front of its feet the jaws land when it bites
@@ -377,7 +377,7 @@ function rexDown(sc, R) {
   }); });
 }
 function rexTick(sc, R, dt) {
-  const h = sc.heroes[0], fast = R.angry;
+  const h = sc.heroes[R.aim % sc.heroes.length], fast = R.angry; // the one it is after: with two players it takes turns
   R.t += dt;
   if (R.safe > 0) R.safe -= dt;
   if (R.flash > 0) { R.flash -= dt; if (R.flash <= 0 && R.state === 'sleep') R.head.setFrame(R.kind === 'music' ? 2 : 0); }
@@ -392,7 +392,7 @@ function rexTick(sc, R, dt) {
   const k = Math.min(1, dt * 6);
   switch (R.state) {
     case 'wait': rexAim(R, [Math.sin(R.t * 1.3) * 0.02, Math.sin(R.t * 0.9) * 0.05, 0], k);
-      if (h.x > 9 * TS && !sc.dialog.active && !sc.leaving) rexStart(sc, R);
+      if (sc.heroes.some((q) => q.x > 9 * TS) && !sc.dialog.active && !sc.leaving) rexStart(sc, R);
       break;
     case 'idle': rexAim(R, [Math.sin(R.t * 1.3) * 0.03, Math.sin(R.t * 0.9) * 0.06, 0], k);
       walk(h.x + R.biteDX + 40, fast ? 52 : 36);
@@ -410,7 +410,7 @@ function rexTick(sc, R, dt) {
       break;
     case 'stuck': rexAim(R, POSE.bite, Math.min(1, dt * 26)); // its teeth are in the ground: the moment to strike
       R.timer -= dt;
-      if (R.timer <= 0) rexGo(R, 'rise', 0.5);
+      if (R.timer <= 0) { rexGo(R, 'rise', 0.5); R.aim += 1; }
       break;
     case 'rise': rexAim(R, POSE.idle, k);
       R.timer -= dt;
