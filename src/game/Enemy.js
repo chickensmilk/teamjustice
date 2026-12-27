@@ -227,6 +227,17 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     this.aura = true; this.dizzy = 0; this.setAngle(0); Chip.sfx('zap');
     this.scene.burst(this.x, this.y - this.c.cy, { tints: [this.c.ringTint, 0xffffff], n: 14, speed: 100, life: 400, grav: 0 });
   }
+  /** The whole team at once (the second game's team wave): no shield stops it, and it takes `n` at a time. */
+  blast(n) {
+    if (!this.fight || this.dead) return false;
+    const sc = this.scene, c = this.c, half = Math.ceil(this.maxHp / 2), before = this.hp;
+    if (this.aura) { this.aura = false; sc.burst(this.x, this.y - c.cy, { tints: [0xffffff, c.ringTint], n: 18, speed: 110, life: 500, grav: -40 }); }
+    this.hp -= n; this.safeT = 0.8; this.dizzy = 2.2; Chip.sfx('bosshit'); sc.cameras.main.shake(260, 0.012); sc.hud.setBoss(this.hp, this.maxHp);
+    sc.burst(this.x, this.y - c.cy, { tints: [0xffe14d, 0xff9a1f, 0xffffff], n: 30, speed: 170, life: 600, grav: 80 });
+    if (this.hp <= 0) { this.dead = true; this.body.setVelocity(0, 0); this.body.enable = false; sc.bossDown(this); return true; }
+    if (before > half && this.hp <= half) sc.bossAngry(this);
+    return true;
+  }
   /** Returns true when the attack did something. */
   hit(kind) {
     if (!this.fight || this.dead || this.safeT > 0) return false;

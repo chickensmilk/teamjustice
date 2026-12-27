@@ -14,8 +14,9 @@ import { Title2 } from './Title2.js';
 import { TimePlay, NINE } from './TimePlay.js';
 import { village, base, room, eroom, hq, wormhole, timehub } from './levels_a.js';
 import { past, cave, rex } from './levels_b.js';
+import { future, castle, donuthall, runback, plot, collapse, finale } from './levels_c.js';
 
-Object.assign(LEVELS, { village: () => village(false), present: () => village(true), base, eroom, hq, wormhole, timehub, past, cave, rex });
+Object.assign(LEVELS, { village: () => village(false), present: () => village(true), base, eroom, hq, wormhole, timehub, past, cave, rex, future, castle, donuthall, runback, plot, collapse, finale });
 NINE.filter((id) => id !== 'electro').forEach((id) => { LEVELS['room_' + id] = () => room(id); });
 
 async function start() {

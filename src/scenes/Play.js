@@ -149,7 +149,7 @@ export class Play extends Phaser.Scene {
       case 'flag': this.flags.push({ x, y, on: false, spr: this.add.image(x, y, 'flag', 0).setOrigin(0.5, 1).setDepth(7) }); break;
       case 'crate': stack(this.solids, 'crate', e.h || 1, (s) => { s.weak = 'fire'; s.kind = 'crate'; }); break;
       // a wall that only one hero's power can clear away
-      case 'wall': stack(this.solids, e.tex, e.h || 3, (s) => { s.weak = e.weak; s.tip = e.tip; s.kind = 'wall'; if (e.anim) s.play({ key: e.anim, startFrame: Math.floor(Math.random() * 2) }); }); break;
+      case 'wall': stack(this.solids, e.tex, e.h || 3, (s) => { s.weak = e.weak; s.tip = e.tip; s.kind = 'wall'; if (e.tint) s.setTint(e.tint); if (e.anim) s.play({ key: e.anim, startFrame: Math.floor(Math.random() * 2) }); }); break;
       // something that hurts to touch and can't be put out (laser bars)
       case 'hazard': stack(this.fires, e.tex || 'laserbar', e.h || 1, (s) => { s.play(e.anim || 'laserbar_hum'); s.douse = false; s.body.setSize(6, 16).setOffset(5, 0); }); break;
       case 'sprout': { const z = this.add.zone(x, y - 14, 14, 28); this.physics.add.existing(z, true); this.sprouts.add(z);
@@ -638,7 +638,7 @@ export class Play extends Phaser.Scene {
     const lead = this.heroes.reduce((a, c) => (c.x > a.x ? c : a)), inX = (this.arena[0] + 1) * TS;
     this.heroes.forEach((h) => { if (h.x < inX) h.place(lead.x - 10, lead.y); });
     const lines = this.bossTries > 1 ? def.again : def.intro;
-    this.dialog.say(lines, () => { b.fight = true; Chip.play('boss'); this.hud.setBoss(b.hp, b.maxHp, b.c.name, b.c.color, b.c.text); });
+    this.dialog.say(lines, () => { b.fight = true; Chip.play(def.music || 'boss'); this.hud.setBoss(b.hp, b.maxHp, b.c.name, b.c.color, b.c.text); });
   }
   /** The heroes lost a life in the fight: the boss starts again at full strength and waits for them to walk back in. */
   bossReset() {

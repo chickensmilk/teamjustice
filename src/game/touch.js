@@ -9,7 +9,7 @@ export const Touch = {
   /** True once for each tap of a button. */
   just(name) { if (this.pressed[name]) { this.pressed[name] = 0; return true; } return false; },
   clear() { for (const k of Object.keys(this.pressed)) this.pressed[k] = 0; },
-  setGo() {}, setDim() {}, setLabels() {}, setItem() {}, playing: false, power: false,
+  setGo() {}, setDim() {}, setLabels() {}, setItem() {}, playing: false, power: false, swap: false,
   setPlay(on) { this.playing = on; },
 };
 
@@ -61,7 +61,7 @@ function build() {
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, () => { el.classList.remove('on'); if (hold) Touch[name] = false; }));
     return el;
   };
-  const els = { jump: button('t-jump', 'jump', true), power: button('t-power', 'power', true), swap: button('t-swap', 'swap') };
+  const els = { jump: button('t-jump', 'jump', true), power: button('t-power', 'power', true), swap: button('t-swap', 'swap', true) };
   const words = { jump: 'JUMP', power: 'POWER', swap: 'SWAP' };
   // other screens (the spaceship) can rename the buttons; no argument puts the usual words back
   Touch.setLabels = (o = {}) => { for (const n of Object.keys(els)) els[n].textContent = o[n] || words[n]; };
@@ -94,7 +94,7 @@ function build() {
   Touch.setPlay = (on) => {
     Touch.playing = on; root.classList.toggle('play', on);
     if (!on) { // hidden buttons can never be "still held"
-      Touch.left = Touch.right = Touch.jump = Touch.power = false; padId = null;
+      Touch.left = Touch.right = Touch.jump = Touch.power = Touch.swap = false; padId = null;
       root.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
     }
   };

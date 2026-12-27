@@ -8,7 +8,7 @@ import { Touch } from '../game/touch.js';
 import { Enemy } from '../game/Enemy.js';
 import { W } from '../game/ui.js';
 import { TREX } from './art_dino.js';
-import { ITEMS } from './TimePlay.js';
+import { ITEMS, trickSign } from './TimePlay.js';
 
 const TS = 16;
 const carve = (b, x0, x1, y0, y1) => b.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0);
@@ -23,13 +23,13 @@ const ASK = {
     { who: 'boulder', text: 'I like them. They are like rocks with legs.' },
   ],
   feathers: [
-    { who: 'gust', text: 'Hey, why do they have feathers? I thought dinosaurs were scaly, like lizards.' },
+    { who: 'gust', text: 'It is chasing us! And hey, why does it have FEATHERS? I thought dinosaurs were scaly, like lizards.' },
     { who: 'electro', text: 'Lots of dinosaurs had feathers, most of all the little meat-eaters like these raptors. Birds ARE dinosaurs: the only ones still alive in our time.' },
     { who: 'shine', text: 'So a chicken is a tiny dinosaur?' },
     { who: 'electro', text: 'Exactly! A real raptor was about as big as a turkey. And these ones would love to eat us, so be careful.' },
   ],
   flyer: [
-    { who: 'icy', text: 'Whoa! A flying dinosaur!' },
+    { who: 'icy', text: 'Whoa! Look up there! A flying dinosaur!' },
     { who: 'electro', text: 'Not a dinosaur! That is a pterosaur, a flying reptile. It is a cousin of the dinosaurs, and its wings are made of skin, not feathers.' },
     { who: 'water', text: 'You sound just like a teacher.' },
     { who: 'electro', text: 'Thank you! Also: do not fall in the swamp. Icy can freeze the water to make a bridge.' },
@@ -87,6 +87,7 @@ function meetOoma(sc) {
   ], () => sc.say2('SHE SPEAKS A VERY OLD LANGUAGE!\nFIND A HERO OR A GADGET THAT TRANSLATES,\nTHEN TALK TO HER', 7));
 }
 
+const PTERO_Y = 10 * TS + 6; // under the row of faces at the top of the screen, so everybody can see what Icy is pointing at
 export function past() {
   const b = new LevelBuilder(262, 22), g = 16;
   b.ground(0, 262, g, 'moss');
@@ -107,7 +108,6 @@ export function past() {
   trunk(62);
 
   // --- raptor nests
-  b.ent('trigger', 65, 0, { fn: ask('feathers', () => Chip.sfx('chirp')) });
   b.ent('deco', 68, g, { tex: 'nest', depth: 4 }).ent('raptor', 71, g);
   b.pit(74, 77, g).gemRow(73, g - 3, 5, 2);
   b.ent('raptor', 81, g).plat(82, g - 3, 3).gemRow(82, g - 4, 3);
@@ -118,7 +118,7 @@ export function past() {
   b.ent('flag', 105, g);
 
   // --- the swamp
-  b.ent('trigger', 107, 0, { fn: ask('flyer') });
+  b.ent('trigger', 107, 0, { fn: ask('flyer', (sc) => { sc.ptero.x = sc.heroes[0].x + 96; sc.ptero.y = PTERO_Y; Chip.sfx('chirp'); }) });
   b.pool(109, 113, g, T.WATER).gemRow(108, g - 3, 6, 2);
   b.ent('anky', 118, g);
   b.pool(122, 127, g, T.WATER).set(124, g, T.MOSS_T).gemRow(122, g - 2, 5, 1);
@@ -158,12 +158,17 @@ export function past() {
   b.zone(0, 262, { bg: 'dino', music: 'dino', title: 'THE PAST', sub: 'STAGE 2: 66 MILLION YEARS AGO' });
   return { ...b.done(), stage: 'past',
     init(sc) { // a pterosaur gliding over the swamp
-      sc.ptero = sc.add.sprite(104 * TS, 6 * TS, 'ptero', 0).setDepth(2).play('ptero_fly');
+      sc.ptero = sc.add.sprite(96 * TS, PTERO_Y, 'ptero', 0).setDepth(2).play('ptero_fly');
     },
     tick(sc, dt) {
       const p = sc.ptero;
-      p.x += 34 * dt; p.y = 6 * TS + Math.sin(sc.t * 1.3) * 12;
-      if (p.x > 152 * TS) p.x = 100 * TS;
+      p.x += 30 * dt; p.y = PTERO_Y + Math.sin(sc.t * 1.3) * 6;
+      if (p.x > 152 * TS) p.x = 96 * TS;
+      // Electro only explains the feathers once a raptor is actually running at them
+      if (!G.flags.ask_feathers) {
+        const h = sc.heroes[0];
+        if (sc.enemies.getChildren().some((e) => e.kind === 'raptor' && !e.dead && !(e.stun > 0) && Math.abs(e.x - h.x) < 96 && Math.abs(e.y - h.y) < 28)) ask('feathers', () => Chip.sfx('chirp'))(sc);
+      }
     },
     onItem(sc, h, it) { // the translator gadget works when she is close enough to hear
       if (it !== 'translator' || !sc.ooma || Math.abs(h.x - sc.ooma.x) > 90) return false;
@@ -193,6 +198,7 @@ export function cave() {
   b.ent('deco', 43, g, { tex: 'stonetable' }).ent('deco', 50, g, { tex: 'drumset' }).ent('deco', 53, g, { tex: 'kinnor' });
   b.ent('sign', 46, g, { text: 'THE GREAT TOOTH: a painting of a T. rex as big as the whole wall. Somebody drew a tiny scared hero next to it.' });
   // the practice corner, behind a low wall so the raptors stay in
+  b.ent('sign', 61, g - 1, { text: trickSign() });
   b.ent('sign', 58, g, { text: `PRACTICE! KINNO: music sends a creature to sleep. OOMA: her call makes it a friend for a while. AMBER: sticky sap traps it. MAGMARA: magma flies in an arc and hits twice as hard.` });
   b.rect(61, g - 1, 1, 1, T.MOSS).rect(76, g - 1, 1, 1, T.MOSS);
   b.ent('raptor', 66, g).ent('raptor', 71, g).gemRow(64, g - 1, 3).gemRow(72, g - 1, 3);
@@ -224,12 +230,17 @@ export function cave() {
           { who: 'ooma', text: 'The Great Tooth. The biggest T. rex there has ever been. Every night it stomps through our valley, and nobody gets any sleep.' },
           { who: 'kinno', text: 'My music makes it sleepy. But the four of us cannot stop it alone.' },
           { who: 'inferno', text: 'Then we do it together. Team Justice AND the League of Niceness!' },
+          { who: 'ooma', text: 'First, the secret tricks of the League. We have never shown them to anybody.' },
+          { who: 'amber', text: 'Trick one: everybody blasts at the very same time. It makes one GIANT wave. Three of those will stop any boss.' },
+          { who: 'magmara', text: 'Trick two: point your power at the ground and blast. You fly! For three seconds. Then you fall.' },
+          { who: 'kinno', text: 'Trick three: stop, take a breath, and choose who goes next. Nobody can rush you while you choose.' },
+          { who: 'boulder', text: 'I like trick three.' },
         ]),
       ], () => {
-        G.t.league = true; [oo, mg, am, kn].forEach((a) => a.destroy());
+        G.t.league = true; G.t.tricks = true; [oo, mg, am, kn].forEach((a) => a.destroy());
         sc.joinAncient();
         sc.heroes.forEach((q) => sc.burst(q.x, q.y - 14, { tex: 'sparkle', tints: [0xffd23f, 0xffffff, 0xff7ab8], n: 16, speed: 110, life: 600, grav: 0 }));
-        sc.say2('THE ANCIENT LEAGUE JOINED THE TEAM!\n' + (Touch.enabled ? 'TAP A FACE AT THE TOP TO PLAY AS THEM' : 'KEYS 1 TO 4 PICK THEM. C SWAPS.'), 6);
+        sc.showTricks(() => sc.say2('THE ANCIENT LEAGUE JOINED THE TEAM!\n' + (Touch.enabled ? 'TAP A FACE AT THE TOP TO PLAY AS THEM' : 'KEYS 1 TO 4 PICK THEM. HOLD C FOR THE HERO MENU.'), 6));
       });
     } };
 }
@@ -240,18 +251,19 @@ export function cave() {
 // just after it bites the ground) puts it out of action for a while, and then every other power hurts it.
 const REX_HP = 14;
 const LULL = { music: "KINNO'S MUSIC SENT IT TO SLEEP! HIT IT!", charm: "OOMA'S CALL CALMED IT DOWN! HIT IT!", amber: 'AMBER GLUED ITS JAWS SHUT! HIT IT!' };
-const JAW = { x: -68, y: 14 }; // the middle of the mouth, measured from where the head joins the neck (it faces left)
-const POSE = { idle: [0, 0, 0], rear: [0.05, -0.28, -4], up: [0.1, 0.3, 0], bite: [-0.3, -0.8, 24] }; // lean of the body, nod of the head, stretch of the neck
+const REX_SIZE = 0.86; // a bit smaller than it was first drawn
+const JAW = { x: -68 * REX_SIZE, y: 14 * REX_SIZE }; // the middle of the mouth, measured from where the head joins the neck (it faces left)
+const POSE = { idle: [0, 0, 0], rear: [0.05, -0.28, -4], up: [0.1, 0.3, 0], bite: [-0.3, -0.8, 21] }; // lean of the body, nod of the head, stretch of the neck
 const lerp = (a, b, k) => a + (b - a) * k;
 
 function makeRex(sc, home, floor) {
-  const body = sc.add.sprite(home, floor, 'trex_body', 0).setOrigin(0.5, 1).setFlipX(true).setDepth(4.5).play('trex_breathe'); // just behind the ground, so a foot never shows through it when the body leans
-  const head = sc.add.sprite(home, floor, 'trex_head', 0).setFlipX(true).setDepth(14);
+  const body = sc.add.sprite(home, floor, 'trex_body', 0).setOrigin(0.5, 1).setFlipX(true).setDepth(4.5).setScale(REX_SIZE).play('trex_breathe'); // just behind the ground, so a foot never shows through it when the body leans
+  const head = sc.add.sprite(home, floor, 'trex_head', 0).setFlipX(true).setDepth(14).setScale(REX_SIZE);
   head.setOrigin(1 - TREX.pivot.x / head.width, TREX.pivot.y / head.height);
-  const zone = sc.add.zone(home, floor, 64, 44); sc.physics.add.existing(zone); zone.body.allowGravity = false;
-  const trunk = sc.add.zone(home, floor, 130, 150); sc.physics.add.existing(trunk); trunk.body.allowGravity = false;
+  const zone = sc.add.zone(home, floor, 58, 40); sc.physics.add.existing(zone); zone.body.allowGravity = false;
+  const trunk = sc.add.zone(home, floor, 112, 130); sc.physics.add.existing(trunk); trunk.body.allowGravity = false;
   const zzz = sc.add.image(home, floor, 'zzz').setDepth(30).setVisible(false);
-  const R = { body, head, zone, trunk, zzz, home, floor, x: home, lean: 0, nod: 0, reach: 0, jaw: { x: home, y: floor }, neck: { x: -(TREX.neck.x - body.width / 2), y: -(body.height - TREX.neck.y) },
+  const R = { body, head, zone, trunk, zzz, home, floor, x: home, lean: 0, nod: 0, reach: 0, jaw: { x: home, y: floor }, neck: { x: -(TREX.neck.x - body.width / 2) * REX_SIZE, y: -(body.height - TREX.neck.y) * REX_SIZE },
     hp: REX_HP, max: REX_HP, state: 'wait', timer: 0, fight: false, tries: 0, angry: false, took: 0, safe: 0, flash: 0, hot: 0, bites: 0, snore: 0, step: 0, t: 0 };
   sc.physics.add.overlap(sc.shots, zone, (a, b) => rexShot(sc, R, a.isShot ? a : b, true));
   sc.physics.add.overlap(sc.shots, trunk, (a, b) => rexShot(sc, R, a.isShot ? a : b, false));
@@ -268,9 +280,9 @@ function rexPlace(R) {
   const px = R.x + n.x * c - n.y * s - hc * R.reach, py = R.floor + n.x * s + n.y * c - hs * R.reach;
   R.head.setPosition(px, py).setRotation(hr);
   R.jaw.x = px + JAW.x * hc - JAW.y * hs; R.jaw.y = py + JAW.x * hs + JAW.y * hc;
-  R.zone.setPosition(R.jaw.x, R.jaw.y); R.zone.body.reset(R.jaw.x - 32, R.jaw.y - 22);
-  R.trunk.body.reset(R.x - 50, R.floor - 150);
-  R.zzz.setPosition(R.jaw.x + 6, R.jaw.y - 62 + Math.sin(R.t * 3) * 3);
+  R.zone.setPosition(R.jaw.x, R.jaw.y); R.zone.body.reset(R.jaw.x - 29, R.jaw.y - 20);
+  R.trunk.body.reset(R.x - 43, R.floor - 130);
+  R.zzz.setPosition(R.jaw.x + 6, R.jaw.y - 54 + Math.sin(R.t * 3) * 3);
 }
 function rexAim(R, pose, k) { R.lean = lerp(R.lean, pose[0], k); R.nod = lerp(R.nod, pose[1], k); R.reach = lerp(R.reach, pose[2], k); }
 function rexGo(R, state, secs) { R.state = state; R.timer = secs; }
@@ -311,6 +323,17 @@ function rexHurt(sc, R, n) {
   if (R.hp <= 0) return rexDown(sc, R);
   if (R.took >= 4) rexWake(sc, R);
 }
+/** The team wave: nothing is too thick for the whole team at once. Three of them finish the fight. */
+function rexWave(sc, R, w) {
+  if (!R.fight || R.state === 'down' || w.hit || Math.abs(w.x - R.jaw.x) > 44) return;
+  w.hit = true;
+  R.hp -= Math.ceil(R.max / 3); R.flash = 0.2; R.head.setFrame(3);
+  Chip.sfx('bosshit'); sc.cameras.main.shake(280, 0.012); sc.hud.setBoss(R.hp, R.max);
+  sc.burst(R.jaw.x, R.jaw.y, { tints: [0xffe14d, 0xff9a1f, 0xffffff], n: 34, speed: 170, life: 600, grav: 80 });
+  if (R.hp <= 0) return rexDown(sc, R);
+  sc.say2('THE TEAM WAVE KNOCKED IT SILLY! ' + Math.ceil(R.hp / Math.ceil(R.max / 3)) + ' MORE!', 2.5);
+  if (R.state === 'sleep') rexWake(sc, R); else { R.zzz.setVisible(false); rexGo(R, 'rise', 0.9); }
+}
 function rexReset(sc, R) {
   Object.assign(R, { x: R.home, lean: 0, nod: 0, reach: 0, hp: R.max, state: 'wait', fight: false, angry: false, took: 0, bites: 0, safe: 0, hot: 0 });
   R.head.clearTint().setFrame(0); R.zzz.setVisible(false); sc.hud.setBoss(0, 1);
@@ -326,6 +349,7 @@ function rexStart(sc, R) {
     { who: 'ooma', text: 'The Great Tooth! While it is awake, its hide is too thick for any power.' },
     { who: 'kinno', text: 'Wait until it bites the ground. Then hit its head with my music. Nobody can stay awake for a good tune.' },
     { who: 'magmara', text: 'And while it snores, everybody else lets it have it!' },
+    { who: 'amber', text: 'Or use trick one: the TEAM WAVE. Three of those and even the Great Tooth goes down.' },
   ];
   sc.dialog.say(lines, () => { R.fight = true; R.head.setFrame(0); rexGo(R, 'idle', 1.6); Chip.play('trex'); sc.hud.setBoss(R.hp, R.max, 'THE GIANT T. REX', 0x9aa85a, '#c8e68a'); });
 }
@@ -358,7 +382,7 @@ function rexTick(sc, R, dt) {
   if (R.safe > 0) R.safe -= dt;
   if (R.flash > 0) { R.flash -= dt; if (R.flash <= 0 && R.state === 'sleep') R.head.setFrame(R.kind === 'music' ? 2 : 0); }
   // nobody walks through its legs
-  for (const q of sc.heroes) if (q.x > R.x - 66) { q.x = R.x - 66; if (q.body.velocity.x > 0) q.body.setVelocityX(0); }
+  for (const q of sc.heroes) if (q.x > R.x - 57) { q.x = R.x - 57; if (q.body.velocity.x > 0) q.body.setVelocityX(0); }
   const walk = (to, speed) => { // heavy steps towards a spot
     const tx = Math.max(R.home - 260, Math.min(R.home, to)), d = tx - R.x;
     if (Math.abs(d) < 2) return;
@@ -417,7 +441,7 @@ function rexTick(sc, R, dt) {
   // the bite itself
   const biting = (R.state === 'bite' && R.timer < 0.08) || R.hot > 0;
   if (R.hot > 0) R.hot -= dt;
-  if (biting && R.fight) for (const q of sc.heroes) if (Math.abs(q.x - R.jaw.x) < 40 && q.y - 12 > R.jaw.y - 34 && q.y - 12 < R.jaw.y + 30) sc.hurt(q, R.jaw.x);
+  if (biting && R.fight) for (const q of sc.heroes) if (Math.abs(q.x - R.jaw.x) < 36 && q.y - 12 > R.jaw.y - 30 && q.y - 12 < R.jaw.y + 28) sc.hurt(q, R.jaw.x);
 }
 
 export function rex() {
@@ -432,6 +456,7 @@ export function rex() {
     init(sc) { sc.rex = makeRex(sc, 35 * TS, g * TS); },
     tick(sc, dt) { rexTick(sc, sc.rex, dt); },
     onRespawn(sc) { rexReset(sc, sc.rex); },
+    onWave(sc, w) { rexWave(sc, sc.rex, w); },
     onFlash(sc, h) { const R = sc.rex; if (Math.hypot(h.x - R.jaw.x, h.y - 12 - R.jaw.y) < 110 && R.fight) { if (R.state === 'sleep') rexHurt(sc, R, 1); else sc.hint('ITS HIDE IS TOO THICK! WHEN IT BITES THE GROUND,\nHIT ITS HEAD WITH KINNO, OOMA OR AMBER FIRST!'); } },
   };
 }

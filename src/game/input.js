@@ -29,6 +29,7 @@ export function makePads(scene, players) {
     const tap = (name) => t && Touch.just(name);
     return {
       left: () => held(k.left) || (t && Touch.left), right: () => held(k.right) || (t && Touch.right), jump: () => held(k.jump) || (t && Touch.jump),
+      power: () => held(k.power) || (t && Touch.power), swap: () => held(k.swap) || (t && Touch.swap), // held down (the second game combines buttons)
       jumpJust: () => { const a = just(k.jump), b = tap('jump'); return a || b; },
       powerJust: () => { const a = just(k.power), b = tap('power'); return a || b; },
       swapJust: () => { const a = just(k.swap), b = tap('swap'); return a || b; },

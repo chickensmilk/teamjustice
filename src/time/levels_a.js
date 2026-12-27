@@ -8,7 +8,7 @@ import { keys } from '../level/levels.js';
 import { label, W, H, hex } from '../game/ui.js';
 import { HEROES } from '../gfx/heroes.js';
 import { Touch } from '../game/touch.js';
-import { NINE } from './TimePlay.js';
+import { NINE, trickSign } from './TimePlay.js';
 
 const TS = 16;
 const nop = () => {};
@@ -46,7 +46,8 @@ export function village(present) {
     // a statue in the square
     b.ent('deco', 55, g, { tex: 'pedestal', depth: 3 }).ent('deco', 55, g - 1, { tex: 'hero_ooma', tint: 0xb9c2cc, depth: 3 });
     b.ent('door', 55, g, { hidden: true, prompt: 'READ', fn: (sc) => say(sc, 'note', 'A very old statue. It says: OOMA AND THE ANCIENT LEAGUE OF NICENESS. THEY MADE THE WORLD KIND, A VERY LONG TIME AGO.') });
-    b.ent('deco', 96, g, { tex: 'imp', depth: 4 });
+    b.ent('deco', 96, g, { tex: 'gremlin', anim: 'gremlin_idle', depth: 4 });
+    b.ent('sign', 22, g, { text: trickSign() });
     b.ent('door', 96, g, { hidden: true, prompt: 'TALK', fn: (sc) => sc.dialog.say([
       { who: 'imp', text: 'I am a bad guy. Grr. ...Sorry, I am out of practice.' },
       { who: 'imp', text: 'The old heroes scared all the bad guys away a zillion years ago. There is nobody left to be bad WITH.' },
@@ -62,7 +63,7 @@ export function village(present) {
       sc.wanderer('water', 51 * TS, y, 40, ['Hi Inferno! I am giving the flowers a drink.', 'They said thank you. I think.']);
       sc.wanderer('polly', 68 * TS, y, 46, ['I turned into a cat to nap in the sun. Then into a dog to chase myself.', 'It has been a very busy day off.']);
       sc.wanderer('gust', 88 * TS, y, 40, ['I am flying a kite without a kite. It is just wind.', 'It is going great.']);
-      sc.wanderer('boulder', 107 * TS, y, 24, ['I am practicing standing very still.', 'I am the best at it.']);
+      sc.wanderer('boulder', 107 * TS, y, 0, ['I am practicing standing very still.', 'I am the best at it.']); // and he really does stand still
     },
     onStart(sc) {
       if (present) {
@@ -214,7 +215,7 @@ export function eroom() {
     } };
 }
 /** The button: a spotlight closes in on the time machine, plink, and everybody is gone. */
-function launch(sc) {
+export function launch(sc, done) {
   if (sc.launching) return; sc.launching = true;
   const tm = sc.npcs.tm, cx = tm.x, cy = tm.y - 40;
   // the friends who were following stop following and step inside one by one, then the hero
@@ -235,7 +236,7 @@ function launch(sc) {
     sc.sWait(500),
     sc.sDo(() => { Chip.sfx('timewarp'); tm.setVisible(false); sc.burst(cx, cy, { tex: 'sparkle', tints: [0xffffff, 0x7fd4ff, 0xc08cff], n: 40, speed: 190, life: 900, grav: 0, depth: 801 }); sc.tweens.add({ targets: spot, r: 0, duration: 700, onUpdate: paint }); }),
     sc.sWait(1300),
-  ], () => { G.t.tm = 4; G.t.worm = 'first'; saveGame(); sc.goto('wormhole'); });
+  ], () => { if (done) return done(); G.t.tm = 4; G.t.worm = 'first'; saveGame(); sc.goto('wormhole'); });
 }
 
 // ---------------------------------------------------------------- the main meeting room
@@ -301,6 +302,8 @@ export function wormhole() {
       }
       if (S.t > TUMBLE && !S.done) {
         S.done = true;
+        if (G.t.worm === 'collapse') { G.t.worm = null; G.level = 'collapse'; G.cp = null; G.flags = {}; saveGame(); return sc.goto('collapse'); } // Time Terry is folding time up
+        if (G.t.worm === 'home') { G.t.worm = null; G.level = 'finale'; G.cp = null; G.flags = {}; saveGame(); return sc.goto('finale'); }
         const at = { first: 'start', past: 'past', future: 'present' }[G.t.worm] || 'start'; // where in the Time World the tunnel lets them out
         G.t.worm = null; G.level = 'timehub'; saveGame();
         sc.goto('timehub', at);
@@ -316,6 +319,7 @@ export function timehub() {
   const open = { past: true, present: !!G.t.pastDone, future: !!G.t.presentDone };
   b.ground(0, 100, g, 'hub');
   b.ent('deco', 6, g, { tex: 'tm' }).spawn('start', 11, g);
+  if (G.t.league) b.ent('sign', 14, g, { text: trickSign() });
   b.ent('deco', 16, g, { tex: 'hourglass' }).ent('deco', 42, g - 6, { tex: 'clockruin', depth: 2 }).ent('deco', 66, g - 7, { tex: 'clockruin', depth: 2, flip: true }).ent('deco', 90, g, { tex: 'hourglass' });
   b.plat(20, g - 3, 3, T.CLOUD).gemRow(20, g - 4, 3).plat(38, g - 3, 3, T.CLOUD).plat(42, g - 5, 3, T.CLOUD).gemRow(42, g - 6, 3).plat(62, g - 3, 4, T.CLOUD).gemRow(62, g - 4, 4, 1).gemRow(86, g - 1, 4, 2);
   GATES.forEach(([k, x, tint], i) => {
@@ -346,9 +350,5 @@ function gate(sc, k, open) {
     G.flags = {}; G.cp = null; return sc.goto('past');
   }
   if (k === 'present') { G.flags = {}; G.cp = null; return sc.goto('present'); }
-  // the future has not been written yet
-  sc.dialog.showCard('TO BE CONTINUED...', [
-    'The future is waiting on the other side of this gate.',
-    'Stage 4 is still being made. Come back soon!',
-  ], () => 0);
+  G.flags = {}; G.cp = null; sc.goto('future');
 }

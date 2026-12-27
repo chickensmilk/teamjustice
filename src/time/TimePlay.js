@@ -5,10 +5,11 @@ import Phaser from 'phaser';
 import { Play, SHOTS } from '../scenes/Play.js';
 import { G, saveGame } from '../state.js';
 import { Chip } from '../audio/chip.js';
-import { label, W, H } from '../game/ui.js';
+import { label, W, H, hex } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
 import { HD } from '../gfx/px.js';
-import { WRAPS, KINDS } from '../game/Enemy.js';
+import { WRAPS, KINDS, BOSSES } from '../game/Enemy.js';
+import { HEROES } from '../gfx/heroes.js';
 import { CAST } from '../game/Dialog.js';
 import { ANCIENT } from './heroes2.js';
 
@@ -24,6 +25,25 @@ export const ITEMS = {
   pizza: { name: 'PIZZA', slot: 'snack', price: 6, icon: 18, about: 'OUT OF HEARTS? EAT IT: ALL HEARTS BACK.' },
 };
 const MAX_SNACKS = 3, RECHARGE = 10;
+// the secret tricks the League of Niceness teaches
+const FLY_TIME = 3, WAVE_TIME = 1.3, WAVE_COOL = 5, HOLD_MENU = 0.4;
+const RAINBOW = [0xff4d4d, 0xff9a2e, 0xffe14d, 0x4fd35a, 0x3f8cff, 0xa05cff];
+const JET = { // what comes out under a flying hero's feet
+  fire: [0xff5a1a, 0xff9a1f, 0xffe14d], water: [0x2f7bff, 0x7fd4ff, 0xffffff], bolt: [0x4fa8ff, 0xbfe4ff, 0xffffff], plant: [0x4fc23a, 0x9af07a, 0xff7ab8], animal: RAINBOW,
+  wind: [0xe8dcff, 0xc08cff, 0xffffff], ice: [0x9fe8ff, 0xffffff], light: [0xfffbd0, 0xffe94d, 0xffffff], earth: [0xa8672a, 0x9aa0a8, 0xd29a55],
+  music: [0x9ae6d4, 0xffe9a8], magma: [0xff5a1c, 0xffb03a, 0xffe14d], amber: [0xffb81c, 0xfff3c0], charm: [0xff7ab8, 0xffffff],
+};
+const approach = (v, target, step) => (v < target ? Math.min(v + step, target) : Math.max(v - step, target));
+/** The same, short enough for a signpost. */
+export function trickSign() {
+  const t = Touch.enabled, sw = t ? 'SWAP' : 'C', pw = t ? 'POWER' : 'X', jp = t ? 'JUMP' : 'SPACE';
+  return `SECRET TRICKS! TEAM WAVE: hold ${sw} + ${pw}. FLY: press ${jp} + ${pw} together, then hold ${jp}. HERO MENU: hold ${sw} by itself.`;
+}
+/** How the tricks are done, in the words on this player's buttons. */
+export function trickLines() {
+  const t = Touch.enabled, sw = t ? 'SWAP' : 'SWAP (C)', pw = t ? 'POWER' : 'POWER (X)', jp = t ? 'JUMP' : 'JUMP (SPACE)';
+  return [`TEAM WAVE: HOLD ${sw} + ${pw}.`, '  3 WAVES BEAT ANY BOSS!', `FLY: PRESS ${jp} + ${pw}`, '  TOGETHER, THEN HOLD JUMP. 3 SECONDS!', `HERO MENU: HOLD ${sw} BY ITSELF TO`, '  PAUSE AND CHOOSE ANY HERO.'];
+}
 
 // the new powers and the blaster
 Object.assign(SHOTS, {
@@ -42,12 +62,24 @@ Object.assign(KINDS, {
   raptor: { tex: 'raptor', anim: 'raptor_walk', w: 20, h: 14, ox: 8, oy: 10, speed: 40, hp: 2, ai: 'charge', rush: 108 },
   trike: { tex: 'trike', anim: 'trike_walk', w: 56, h: 30, ox: 12, oy: 18, speed: 14, hp: 99, ai: 'roll', gentle: true },
   anky: { tex: 'anky', anim: 'anky_walk', w: 56, h: 20, ox: 10, oy: 14, speed: 9, hp: 99, ai: 'roll', gentle: true },
+  // the Gremlin King's minions, in the dark future
+  grem: { tex: 'grem', anim: 'grem_walk', w: 12, h: 17, ox: 6, oy: 7, speed: 34, hp: 2, ai: 'charge', rush: 96 },
+  wisp: { tex: 'wisp', anim: 'wisp_fly', w: 12, h: 14, ox: 6, oy: 4, speed: 36, hp: 1, ai: 'fly', range: 50, hover: 40, swoop: true, weak: 'light' },
+  chomp: { tex: 'chomp', anim: 'chomp_walk', w: 16, h: 14, ox: 4, oy: 10, speed: 26, hp: 3, ai: 'pounce' },
 });
+BOSSES.gking = { tex: 'gking', anim: 'gking_idle', name: 'THE GREMLIN KING', color: 0x9a4fe0, text: '#c8a0ff', w: 20, h: 44, ox: 14, oy: 12, hp: 9, breaker: 'wind', move: 'hop', minion: 'grem', orb: 0xb070ff, cy: 24, ring: 2.5, ringTint: 0x4a2a8a,
+  hint: "HIS CLOAK OF DARKNESS BLOCKS THAT!\nBLOW IT AWAY WITH GUST'S WIND!" };
 Object.assign(CAST, {
   shop: { name: 'SHOPKEEPER', color: '#ffe98a', tex: 'villager', scale: 1, frame: 1 },
   cook: { name: 'COOK', color: '#ffe98a', tex: 'villager', scale: 1, frame: 2 },
   rex: { name: 'THE GIANT T. REX', color: '#c8e68a', tex: 'trex_head', scale: 0.36, frame: 1 },
-  imp: { name: 'A VERY BORED BAD GUY', color: '#ff9a9a', tex: 'imp', scale: 1 },
+  imp: { name: 'A VERY BORED BAD GUY', color: '#ff9a9a', tex: 'gremlin', scale: 1 },
+  gremlin: { name: 'THE GREMLIN', color: '#ff9a9a', tex: 'gremlin', scale: 1, frame: 2 },
+  gking: { name: 'THE GREMLIN KING', color: '#c8a0ff', tex: 'gking', scale: 0.6 },
+  terry: { name: 'TIME TERRY', color: '#7fe8d0', tex: 'terry', scale: 0.7 },
+  book: { name: "THE KING'S BOOK", color: '#ffe98a', tex: 'book', scale: 2 },
+  hider: { name: 'A VILLAGER IN A BARREL', color: '#c4ecff', tex: 'barrel', scale: 1, frame: 1 },
+  delivery: { name: 'DELIVERY', color: '#ffe98a', tex: 'villager', scale: 1, frame: 2 },
   note: { name: '', color: '#ffffff', tex: 'icons', scale: 2, frame: 19 },
 });
 
@@ -58,8 +90,9 @@ export class TimePlay extends Play {
     if (!G.inv) G.inv = freshInv();
     if (!G.t) G.t = {};
     this.menuUI = null; this.inCut = false; this.shieldT = 0; this.wanderers = []; this.lastTap = null;
+    this.pickUI = null; this.shop = null; this.jets = {}; this.wave = null; this.waveC = 0; this.waveCool = 0; this.sparkT = 0; this.jetT = 0; this.trickG = null;
     super.create();
-    this.mk = this.input.keyboard.addKeys('UP,DOWN,W,S,SPACE,ENTER,X,Z,F');
+    this.mk = this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,X,Z,F,C,Q,SHIFT');
     this.input.on('pointerdown', (p) => { this.lastTap = { x: p.x / HD.s, y: p.y / HD.s }; });
     this.buildInv();
     // with a team this big, the row of faces fills the top: a boss's name and health go at the bottom instead
@@ -67,8 +100,18 @@ export class TimePlay extends Play {
     const refresh = this.hud.refresh.bind(this.hud);
     this.hud.refresh = () => { refresh(); this.paintInv(); };
     this.paintInv();
-    this.events.once('shutdown', () => Touch.setItem(null));
+    this.events.once('shutdown', () => Touch.setItem(null)); // (a new world is made each time the scene starts, so a paused one needs no care)
+    // the little meters for the two tricks, beside the lives
+    this.trickG = this.add.graphics().setScrollFactor(0).setDepth(900);
+    this.trickL = [label(this, 64, H - 23, 'WAVE', { color: '#ffe14d' }), label(this, 64, H - 12, 'FLY', { color: '#9fe8ff' })];
+    // somebody who learned the tricks before this card existed gets to read it once
+    if (G.t.league && !G.t.tricks && !this.L.pick) {
+      const orig = this.L.onStart, had = !!orig && !this.useCp;
+      const show = () => { G.t.tricks = true; saveGame(); this.showTricks(() => { if (had) orig(this); }); };
+      if (had) this.L.onStart = show; else this.time.delayedCall(450, show);
+    }
   }
+  showTricks(done) { this.dialog.showCard('SECRET TRICKS OF THE LEAGUE OF NICENESS', trickLines(), done || (() => 0)); }
 
   // ------------------------------------------------------------ the pocket: gadget, shield, power (and snacks)
   buildInv() {
@@ -78,6 +121,16 @@ export class TimePlay extends Play {
       icons: [0, 1, 2].map((i) => fix(this.add.image(x0 + i * 20 + 3, 5, 'icons', 19).setOrigin(0))),
       snacks: [0, 1, 2].map((i) => fix(this.add.image(x0 + 2 + i * 10, 22, 'icons', 17).setOrigin(0).setScale(0.75))),
     };
+    // a GADGET button: on a touch screen it is one of the round buttons, with a keyboard it sits under the pocket
+    const use = () => { if (!this.menuUI && !this.pickUI && !this.dialog.active) this.useItem(this.heroes[0]); };
+    this.inv.slots[0].setInteractive({ useHandCursor: true }).on('pointerdown', use);
+    if (!Touch.enabled) {
+      const g = fix(this.add.graphics());
+      const bx = x0 + 38, by = 19; // beside the lunch box, clear of signs and messages
+      g.fillStyle(0x141424, 0.85).fillRect(bx, by, 78, 12).lineStyle(1, 0x9fe8ff, 1).strokeRect(bx + 0.5, by + 0.5, 77, 11);
+      this.inv.btn = label(this, bx + 39, by + 2, 'V: GADGET', { ox: 0.5, color: '#9fe8ff', stroke: null, depth: 901 });
+      g.setInteractive(new Phaser.Geom.Rectangle(bx, by, 78, 12), Phaser.Geom.Rectangle.Contains).on('pointerdown', use);
+    }
   }
   paintInv() {
     if (!this.inv) return;
@@ -87,27 +140,60 @@ export class TimePlay extends Play {
     ic[2].setFrame(ICON[h.def.power] ?? 0);
     this.inv.slots[1].setFrame(inv.shield && inv.shieldHp > 0 ? 1 : 0);
     this.inv.snacks.forEach((s, i) => s.setVisible(i < inv.snacks.length).setFrame(ITEMS[inv.snacks[i] || 'apple'].icon));
-    Touch.setItem(inv.item === 'blaster' ? 'STAR' : inv.item === 'translator' ? 'TALK' : null);
+    Touch.setItem('GADGET'); // always there: with an empty pocket it says where to get a gadget
   }
-  /** Take something home from a shop. Returns a short message for the shop to show. */
-  buy(id) {
-    const it = ITEMS[id], inv = G.inv;
-    if (it.slot === 'snack' && inv.snacks.length >= MAX_SNACKS) { Chip.sfx('nope'); return 'YOUR LUNCH BOX IS FULL!'; }
+  /** A shop: put things in the cart, then pay for all of them at the end. */
+  openShop(title, ids) {
+    this.shop = { title, ids, cart: [] };
+    this.showShop(0, 'PICK THINGS TO ADD THEM TO YOUR CART.');
+  }
+  showShop(sel, note = '') {
+    const { title, ids, cart } = this.shop, total = cart.reduce((n, id) => n + ITEMS[id].price, 0);
+    const rows = ids.map((id, i) => {
+      const it = ITEMS[id], n = cart.filter((c) => c === id).length;
+      return { icon: it.icon, text: it.name + (n ? (it.slot === 'snack' ? ' x' + n : ' (IN CART)') : ''), right: it.price + ' GEMS', about: it.about, go: () => this.showShop(i, this.addToCart(id)) };
+    });
+    rows.push({ text: cart.length ? 'PAY ' + total + ' GEMS' : 'PAY', about: cart.length ? 'BUY EVERYTHING IN YOUR CART.' : 'YOUR CART IS EMPTY.', go: () => this.payCart(ids.length) });
+    if (cart.length) rows.push({ text: 'EMPTY THE CART', about: 'PUT EVERYTHING BACK ON THE SHELF.', go: () => { cart.length = 0; Chip.sfx('nope'); this.showShop(ids.length, 'YOUR CART IS EMPTY AGAIN.'); } });
+    rows.push({ text: 'LEAVE', about: cart.length ? 'LEAVE WITHOUT BUYING.' : '', go: () => { this.shop = null; this.closeMenu(); } });
+    this.openMenu(title + '   YOU HAVE ' + G.gems + ' GEMS', rows, sel, note, (items, x, y, w) => { // the cart, in the bottom right corner
+      const g = this.add.graphics().setScrollFactor(0).setDepth(961);
+      g.lineStyle(1, 0x5a6fd6, 1).lineBetween(x + 6, y, x + w - 6, y);
+      const txt = label(this, x + w - 10, y + 6, 'x' + cart.length + '  ' + total + ' GEMS', { ox: 1, depth: 961, stroke: null, color: cart.length ? '#ffe14d' : '#8088a0' });
+      items.push(g, txt, label(this, x + 10, y + 6, Touch.enabled ? 'TAP: ADD TO CART' : 'SPACE: ADD TO CART', { depth: 961, stroke: null, color: '#9fe8ff' }));
+      if (this.textures.exists('cart')) items.push(this.add.image(txt.x - txt.width - 4, y + 2, 'cart', cart.length ? 1 : 0).setOrigin(1, 0).setScrollFactor(0).setDepth(961));
+    });
+  }
+  /** Put one thing in the cart (or take a gadget or shield back out). Returns a short message. */
+  addToCart(id) {
+    const it = ITEMS[id], inv = G.inv, cart = this.shop.cart, at = cart.indexOf(id);
+    if (it.slot === 'snack') {
+      if (inv.snacks.length + cart.filter((c) => ITEMS[c].slot === 'snack').length >= MAX_SNACKS) { Chip.sfx('nope'); return 'YOUR LUNCH BOX ONLY HOLDS ' + MAX_SNACKS + ' SNACKS!'; }
+      cart.push(id); Chip.sfx('cart'); return 'ADDED TO CART!';
+    }
+    if (at >= 0) { cart.splice(at, 1); Chip.sfx('nope'); return 'TAKEN OUT OF THE CART.'; }
     if (it.slot === 'item' && inv.item === id) { Chip.sfx('nope'); return 'YOU ALREADY HAVE ONE!'; }
     if (it.slot === 'shield' && inv.shield === id && inv.shieldHp >= it.hp) { Chip.sfx('nope'); return 'YOUR SHIELD IS LIKE NEW ALREADY!'; }
-    if (G.gems < it.price) { Chip.sfx('nope'); return 'NOT ENOUGH GEMS!'; }
-    G.gems -= it.price; Chip.sfx('buy');
-    if (it.slot === 'snack') inv.snacks.push(id);
-    else if (it.slot === 'item') inv.item = id;
-    else { inv.shield = id; inv.shieldHp = it.hp; }
-    this.hud.refresh(); saveGame();
-    return 'YOU GOT THE ' + it.name + '!';
+    const other = cart.findIndex((c) => ITEMS[c].slot === it.slot); // only one gadget and one shield fit in the pocket
+    if (other >= 0) cart.splice(other, 1);
+    cart.push(id); Chip.sfx('cart');
+    return other >= 0 ? 'SWAPPED: YOU CAN CARRY ONE ' + (it.slot === 'item' ? 'GADGET.' : 'SHIELD.') : 'ADDED TO CART!';
   }
-  /** A shop: a list of things with prices. */
-  openShop(title, ids, sel = 0, note = '') {
-    const rows = ids.map((id, i) => ({ icon: ITEMS[id].icon, text: ITEMS[id].name, right: ITEMS[id].price + ' GEMS', about: ITEMS[id].about, go: () => this.openShop(title, ids, i, this.buy(id)) }));
-    rows.push({ text: 'LEAVE', about: '', go: () => this.closeMenu() });
-    this.openMenu(title + '   YOU HAVE ' + G.gems + ' GEMS', rows, sel, note);
+  /** Pay for everything in the cart at once. */
+  payCart(row) {
+    const cart = this.shop.cart, inv = G.inv, total = cart.reduce((n, id) => n + ITEMS[id].price, 0);
+    if (!cart.length) { Chip.sfx('nope'); return this.showShop(row, 'YOUR CART IS EMPTY!'); }
+    if (G.gems < total) { Chip.sfx('nope'); return this.showShop(row, 'NOT ENOUGH GEMS! TAKE SOMETHING OUT.'); }
+    G.gems -= total; Chip.sfx('buy');
+    let gadget = false;
+    for (const id of cart) {
+      const it = ITEMS[id];
+      if (it.slot === 'snack') inv.snacks.push(id);
+      else if (it.slot === 'item') { inv.item = id; gadget = true; }
+      else { inv.shield = id; inv.shieldHp = it.hp; }
+    }
+    cart.length = 0; this.hud.refresh(); saveGame();
+    this.showShop(this.shop.ids.length + 1, gadget ? (Touch.enabled ? 'PAID! USE IT WITH THE GADGET BUTTON.' : 'PAID! PRESS V TO USE YOUR GADGET.') : 'PAID! THANK YOU, COME AGAIN!');
   }
   /** The gadget button. */
   useItem(h) {
@@ -148,10 +234,11 @@ export class TimePlay extends Play {
 
   // ------------------------------------------------------------ menus (shops, the elevator)
   /** rows: [{ text, right, icon, about, go }] */
-  openMenu(title, rows, sel = 0, note = '') {
+  openMenu(title, rows, sel = 0, note = '', extra = null) {
     if (this.menuUI) this.menuUI.items.forEach((o) => o.destroy());
     this.setPaused(true);
-    const items = [], hgt = 50 + rows.length * 16, y0 = Math.max(6, Math.round((H - hgt) / 2)), x0 = 40, w = W - 80;
+    const foot = extra ? 20 : 0;
+    const items = [], hgt = 50 + rows.length * 16 + foot, y0 = Math.max(4, Math.round((H - hgt) / 2)), x0 = 40, w = W - 80;
     const g = this.add.graphics().setScrollFactor(0).setDepth(960);
     g.fillStyle(0x0b1030, 0.96).fillRect(x0, y0, w, hgt); g.lineStyle(2, 0xffd23f, 1).strokeRect(x0 + 1, y0 + 1, w - 2, hgt - 2);
     items.push(g, label(this, W / 2, y0 + 8, title, { ox: 0.5, color: '#ffe14d', depth: 961 }));
@@ -162,8 +249,9 @@ export class TimePlay extends Play {
       r.rlabel = label(this, x0 + w - 10, r.y, r.right || '', { ox: 1, depth: 961, stroke: null, color: '#9fe8ff' });
       items.push(r.label, r.rlabel);
     });
-    const about = label(this, W / 2, y0 + hgt - 16, '', { ox: 0.5, color: '#9fe8ff', depth: 961, stroke: null });
+    const about = label(this, W / 2, y0 + hgt - 16 - foot, '', { ox: 0.5, color: '#9fe8ff', depth: 961, stroke: null });
     items.push(about);
+    if (extra) extra(items, x0, y0 + hgt - 20, w);
     this.menuUI = { items, rows, sel: Math.min(sel, rows.length - 1), about, note, wait: 0.2 };
     this.paintMenu();
   }
@@ -189,17 +277,181 @@ export class TimePlay extends Play {
 
   update(time, delta) {
     const dt = Math.min(delta / 1000, 0.034);
-    if (this.menuUI) this.tickMenu(dt); else this.lastTap = null;
+    if (this.pickUI) this.tickPick(dt); else if (this.menuUI) this.tickMenu(dt); else this.lastTap = null;
     super.update(time, delta);
+    if (!this.paused) { if (this.waveCool > 0) this.waveCool -= dt; this.tickWave(dt); }
+    this.paintTricks();
     const inv = G.inv;
     if (inv.shield === 'energy' && inv.shieldHp <= 0 && !this.paused) { this.shieldT -= dt; if (this.shieldT <= 0) { inv.shieldHp = 1; Chip.sfx('shield'); this.paintInv(); } }
     this.tickWanderers(dt);
   }
 
+  // ------------------------------------------------------------ the secret tricks of the League of Niceness
+  get tricks() { return !!G.t.league && !this.L.pick && !this.L.noTricks; }
+  /** Every hero calls this each frame: it reads POWER and SWAP, held or tapped, alone or together. */
+  heroButtons(h, dt) {
+    const pad = h.pad, now = this.t, B = h.btn || (h.btn = { on: false, t: 0, used: false, jpWas: false, jpAt: -9, pwAt: -9 });
+    const pwJ = pad.powerJust(), swJ = pad.swapJust(), pw = pad.power(), sw = pad.swap(), jp = pad.jump(), tricks = this.tricks;
+    const jpJ = jp && !B.jpWas; B.jpWas = jp;
+    if (jpJ) B.jpAt = now;
+    if (pwJ) B.pwAt = now;
+    if (h.onFloor && h.fly <= 0) h.flyReady = true;
+    // JUMP + POWER at the same moment: fly on a jet of your own power
+    let flew = false;
+    if (tricks && (jpJ || pwJ) && Math.abs(B.jpAt - B.pwAt) < 0.14 && h.fly <= 0 && h.flyReady !== false && !h.form && h.gmode === 'down') { this.startFly(h); flew = true; }
+    if (h.fly > 0) this.tickFly(h, dt, jp);
+    // SWAP + POWER held together: the whole team charges up one giant wave
+    const both = tricks && sw && pw;
+    if (both) {
+      B.used = true;
+      if (this.waveCool > 0) { if (pwJ || swJ) { Chip.sfx('nope'); this.say2('THE TEAM WAVE IS RECHARGING...', 1.2); } }
+      else if (this.followers.some((f) => f.kind === 'hero')) this.chargeWave(h, dt);
+    } else if (h.charging) { h.charging = false; this.waveC = 0; }
+    // SWAP by itself: a tap steps to the next hero, holding it opens the hero menu
+    if (swJ) { B.on = true; B.t = 0; B.used = both; }
+    if (B.on) {
+      if (sw) { B.t += dt; if (!B.used && B.t >= HOLD_MENU && G.heroes.length > 2 && !this.L.pick) { B.on = false; return this.openPick(h); } }
+      else { B.on = false; if (!B.used) this.swapHero(h); }
+    }
+    if (pwJ && h.cool <= 0 && !flew && !both && !h.charging) { h.cool = 0.28; h.cast = 0.18; this.usePower(h); }
+  }
+  startFly(h) {
+    h.fly = FLY_TIME; h.flyT = 0; h.flyHold = 0.25; h.flyReady = false; h.jumping = false; Chip.sfx('jet');
+    if (!G.t.flew) { G.t.flew = true; this.say2('YOU ARE FLYING! HOLD JUMP TO KEEP GOING UP.', 2.5); }
+  }
+  tickFly(h, dt, jp) {
+    const b = h.body;
+    h.fly -= dt; h.flyT += dt; h.jumping = false; b.allowGravity = false;
+    h.flyHold = jp ? 0.25 : h.flyHold - dt;
+    b.setVelocityY(approach(b.velocity.y, -112, 800 * dt));
+    if (h.y < 46 && b.velocity.y < 0) b.setVelocityY(0); // no flying off the top of the world
+    this.jetT -= dt;
+    if (this.jetT <= 0) { // the power pours out under their feet, like a jetpack
+      this.jetT = 0.04;
+      const kind = h.def.power;
+      let e = this.jets[kind];
+      if (!e) e = this.jets[kind] = this.add.particles(0, 0, 'px', { speed: { min: 30, max: 90 }, angle: { min: 75, max: 105 }, lifespan: { min: 160, max: 360 }, gravityY: 160, scale: { start: 2.2, end: 0 }, tint: JET[kind] || [0xffffff], emitting: false }).setDepth(19);
+      e.emitParticleAt(h.x - 3, h.y - 1, 1); e.emitParticleAt(h.x + 3, h.y - 1, 1);
+      if (Math.floor(h.flyT / 0.2) !== Math.floor((h.flyT - dt) / 0.2)) Chip.sfx('jet');
+    }
+    if (h.fly <= 0 || h.flyHold <= 0 || (h.onFloor && h.flyT > 0.3)) { h.fly = 0; b.allowGravity = true; }
+  }
+  chargeWave(h, dt) {
+    if (!h.charging) { h.charging = true; this.waveC = 0; Chip.sfx('charge'); }
+    this.waveC += dt / WAVE_TIME; h.body.setVelocityX(0); h.cast = 0;
+    this.sparkT -= dt;
+    if (this.sparkT <= 0) { // sparks in every hero's colour rush in from all around
+      this.sparkT = 0.045;
+      const team = [h, ...this.followers.filter((f) => f.kind === 'hero').map((f) => f.spr)], who = team[Math.floor(Math.random() * team.length)];
+      const a = Math.random() * 6.28, r = 44 + Math.random() * 34;
+      const s = this.add.image(h.x + Math.cos(a) * r, h.y - 14 + Math.sin(a) * r * 0.7, 'sparkle').setDepth(41).setTint(hex(HEROES[who.heroId].light));
+      this.tweens.add({ targets: s, x: h.x, y: h.y - 14, scale: 0.3, duration: 230, onComplete: () => s.destroy() });
+    }
+    if (this.waveC >= 1) this.fireWave(h);
+  }
+  /** Everybody blasts at once: one giant wave that sweeps the screen. */
+  fireWave(h) {
+    const dir = h.facing, team = this.followers.filter((f) => f.kind === 'hero').map((f) => f.spr), y = h.y - 40 * (h.g || 1);
+    h.charging = false; this.waveC = 0; this.waveCool = WAVE_COOL; h.cast = 0.5;
+    Chip.sfx('wave'); this.cameras.main.shake(320, 0.012);
+    team.forEach((s, i) => { // each friend throws their own power in
+      const d = SHOTS[HEROES[s.heroId].power];
+      if (!d || !s.visible) return;
+      const p = this.add.sprite(s.x, s.y - 13, d.tex, 0).setDepth(23).setFlipX(dir < 0);
+      if (d.anim) p.play(d.anim);
+      this.tweens.add({ targets: p, x: s.x + dir * 280, alpha: 0.15, duration: 520, delay: i * 25, onComplete: () => p.destroy() });
+    });
+    const spr = this.textures.exists('wavefx') ? this.add.sprite(h.x, y, 'wavefx', 0).setFlipX(dir < 0).setScale(1.5).play('wavefx_fly') : this.add.ellipse(h.x, y, 44, 150, 0xffffff, 0.85);
+    spr.setDepth(38);
+    this.wave = { x: h.x + dir * 14, y, x0: h.x, dir, spr, tints: [h, ...team].map((s) => hex(HEROES[s.heroId].main)), hit: false, t: 0, fx: 0 };
+    if (!G.t.waved) { G.t.waved = true; this.say2('TEAM WAVE!', 1.6); }
+  }
+  tickWave(dt) {
+    const w = this.wave;
+    if (!w) return;
+    w.t += dt; w.x += w.dir * 430 * dt; w.fx -= dt;
+    const tint = w.tints[Math.floor(w.t * 26) % w.tints.length];
+    w.spr.setPosition(w.x, w.y);
+    if (w.spr.setTint) w.spr.setTint(tint); else w.spr.setFillStyle(tint, 0.85);
+    if (w.fx <= 0) { w.fx = 0.035; this.burst(w.x - w.dir * 10, w.y + (Math.random() - 0.5) * 120, { tex: 'sparkle', tints: w.tints, n: 2, speed: 50, life: 320, grav: 0, depth: 37 }); }
+    this.enemies.getChildren().slice().forEach((e) => { if (!e.dead && !e.k.gentle && Math.abs(e.x - w.x) < 34 && Math.abs(e.y - 10 - w.y) < 105) { e.hp = 0; e.die(); } });
+    this.orbs.getChildren().slice().forEach((o) => { if (Math.abs(o.x - w.x) < 34 && Math.abs(o.y - w.y) < 105) this.popOrb(o); });
+    this.solids.getChildren().slice().forEach((c) => { if (c.active && c.weak && Math.abs(c.x - w.x) < 30 && Math.abs(c.y - w.y) < 105) this.breakWall(c); });
+    const b = this.boss;
+    if (b && b.fight && !b.dead && !w.hit && Math.abs(b.x - w.x) < 40) { w.hit = true; b.blast(Math.ceil(b.maxHp / 3)); }
+    if (this.L.onWave) this.L.onWave(this, w); // a boss too big to be an ordinary creature
+    if (Math.abs(w.x - w.x0) > 400) { const spr = w.spr; this.wave = null; this.tweens.add({ targets: spr, alpha: 0, duration: 160, onComplete: () => spr.destroy() }); }
+  }
+  paintTricks() {
+    const g = this.trickG, on = this.tricks;
+    if (!g) return;
+    g.clear(); this.trickL.forEach((l) => l.setVisible(on));
+    if (!on) return;
+    const h = this.heroes[0], bar = (y, k, col) => { g.fillStyle(0x141424, 1).fillRect(98, y, 32, 6); g.fillStyle(col, 1).fillRect(99, y + 1, Math.round(30 * Math.max(0, Math.min(1, k))), 4); };
+    const charging = h.charging && this.waveC > 0;
+    bar(H - 21, charging ? this.waveC : 1 - this.waveCool / WAVE_COOL, charging ? RAINBOW[Math.floor(this.t * 20) % 6] : this.waveCool > 0 ? 0x8088a0 : 0xffe14d);
+    bar(H - 10, h.fly > 0 ? h.fly / FLY_TIME : h.flyReady === false ? 0 : 1, h.fly > 0 ? 0xffffff : 0x7fd4ff);
+  }
+
+  // ------------------------------------------------------------ the hero menu (hold SWAP): the game waits while you choose
+  openPick(h) {
+    const ids = G.heroes, n = ids.length, cols = Math.min(n, 7), rows = Math.ceil(n / cols), cw = 46, ch = 42;
+    const pw = cols * cw + 20, ph = rows * ch + 58, x0 = Math.round((W - pw) / 2), y0 = Math.round((H - ph) / 2), items = [], cells = [];
+    this.physics.world.pause(); this.paused = true; Chip.sfx('select'); Touch.setGo(false); this.prompt.setVisible(false);
+    const g = this.add.graphics().setScrollFactor(0).setDepth(960);
+    g.fillStyle(0x05060f, 0.55).fillRect(0, 0, W, H); g.fillStyle(0x0b1030, 0.97).fillRect(x0, y0, pw, ph); g.lineStyle(2, 0xffd23f, 1).strokeRect(x0 + 1, y0 + 1, pw - 2, ph - 2);
+    const mark = this.add.graphics().setScrollFactor(0).setDepth(961);
+    items.push(g, mark, label(this, W / 2, y0 + 8, 'CHOOSE A HERO', { ox: 0.5, color: '#ffe14d', depth: 962 }));
+    ids.forEach((id, i) => {
+      const cx = x0 + 10 + (i % cols) * cw + cw / 2, cy = y0 + 22 + Math.floor(i / cols) * ch;
+      const s = this.add.sprite(cx, cy + 37, 'hero_' + id, 0).setOrigin(0.5, 1).setScrollFactor(0).setDepth(962);
+      items.push(s, label(this, cx - 19, cy + 4, String(i + 1), { depth: 962, color: '#8088a0', stroke: null }));
+      cells.push({ id, x: cx - cw / 2, y: cy, w: cw, h: ch, s });
+    });
+    const info = label(this, W / 2, y0 + ph - 30, '', { ox: 0.5, depth: 962 });
+    items.push(info, label(this, W / 2, y0 + ph - 16, Touch.enabled ? 'TAP A HERO' : 'ARROWS: MOVE   SPACE: CHOOSE', { ox: 0.5, depth: 962, color: '#9fe8ff', stroke: null }));
+    this.pickUI = { h, ids, cols, cells, items, mark, info, sel: Math.max(0, ids.indexOf(h.heroId)), wait: 0.2, tl: false, tr: false };
+    this.paintPick();
+  }
+  paintPick() {
+    const u = this.pickUI, c = u.cells[u.sel], def = HEROES[c.id];
+    u.mark.clear().fillStyle(0x2f5fe0, 0.55).fillRect(c.x + 2, c.y + 1, c.w - 4, c.h - 2).lineStyle(1, 0xffe14d, 1).strokeRect(c.x + 2.5, c.y + 1.5, c.w - 5, c.h - 3);
+    u.cells.forEach((q, i) => { if (i === u.sel) q.s.setAlpha(1).play(q.id + '_idle', true); else { q.s.anims.stop(); q.s.setFrame(0).setAlpha(0.8); } });
+    u.info.setText(def.name + ': ' + def.powerName).setColor(def.light);
+  }
+  tickPick(dt) {
+    const u = this.pickUI, J = Phaser.Input.Keyboard.JustDown, k = this.mk, n = u.ids.length;
+    const tl = Touch.left && !u.tl, tr = Touch.right && !u.tr; u.tl = Touch.left; u.tr = Touch.right;
+    const left = [J(k.LEFT), J(k.A), tl].some(Boolean), right = [J(k.RIGHT), J(k.D), tr].some(Boolean), up = [J(k.UP), J(k.W)].some(Boolean), down = [J(k.DOWN), J(k.S)].some(Boolean);
+    const ok = [J(k.SPACE), J(k.ENTER), J(k.X), J(k.Z), J(k.F), Touch.just('jump'), Touch.just('power')].some(Boolean);
+    const back = [J(k.C), J(k.Q), J(k.SHIFT), Touch.just('swap')].some(Boolean);
+    const num = this.numKeys.map((key) => J(key)).indexOf(true);
+    const tap = this.lastTap; this.lastTap = null;
+    u.wait -= dt;
+    let s = u.sel;
+    if (left) s = (s + n - 1) % n;
+    if (right) s = (s + 1) % n;
+    if (up && s - u.cols >= 0) s -= u.cols;
+    if (down) s = Math.min(n - 1, s + u.cols);
+    if (s !== u.sel) { u.sel = s; Chip.sfx('text'); this.paintPick(); }
+    if (num >= 0 && u.ids[num]) return this.closePick(u.ids[num]);
+    if (tap && u.wait <= 0) { const i = u.cells.findIndex((c) => tap.x >= c.x && tap.x < c.x + c.w && tap.y >= c.y && tap.y < c.y + c.h); if (i >= 0) return this.closePick(u.ids[i]); }
+    if (ok && u.wait <= 0) return this.closePick(u.ids[u.sel]);
+    if (back && u.wait <= 0) this.closePick(null);
+  }
+  closePick(id) {
+    const u = this.pickUI;
+    if (!u) return;
+    u.items.forEach((o) => o.destroy()); this.pickUI = null;
+    this.physics.world.resume(); this.paused = false;
+    if (id && id !== u.h.heroId) this.pickHero(u.h, id); else Chip.sfx('select');
+  }
+
   // ------------------------------------------------------------ story moments: people who walk and talk by themselves
   /** Someone to look at and talk to: a hero who is not being played. */
   actor(id, x, y, o = {}) {
-    const s = this.add.sprite(x, y, 'hero_' + id, 0).setOrigin(0.5, 1).setDepth(o.depth ?? 18.5).play(id + '_idle') // in front of the friends who follow, behind the hero being played.setFlipX(!!o.flip);
+    // in front of the friends who follow, behind the hero being played
+    const s = this.add.sprite(x, y, 'hero_' + id, 0).setOrigin(0.5, 1).setDepth(o.depth ?? 18.5).play(id + '_idle').setFlipX(!!o.flip);
     s.heroId = id;
     return s;
   }
@@ -246,7 +498,7 @@ export class TimePlay extends Play {
       const a = w.a;
       w.talk.x = a.x;
       if (this.paused) { a.play(a.heroId + '_idle', true); continue; }
-      if (w.rest > 0) { w.rest -= dt; a.play(a.heroId + '_idle', true); continue; }
+      if (w.rest > 0 || w.x1 <= w.x0) { w.rest -= dt; a.play(a.heroId + '_idle', true); continue; } // no room to wander: they stand still
       a.x += w.dir * 26 * dt; a.setFlipX(w.dir < 0); a.play(a.heroId + '_walk', true);
       if (a.x > w.x1) { w.dir = -1; w.rest = 1 + Math.random() * 2.5; } else if (a.x < w.x0) { w.dir = 1; w.rest = 1 + Math.random() * 2.5; }
       else if (Math.random() < dt * 0.25) w.rest = 1 + Math.random() * 2;

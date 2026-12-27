@@ -156,27 +156,85 @@ function ik(hx, hy, fx, fy, a, b, bend) {
 }
 function lighter(p, t) { for (let i = 0; i < p.d.length; i++) if (p.d[i] && p.d[i] !== INK) p.d[i] = mix(p.d[i], '#ffffff', t); return p; }
 
+// ---------------------------------------------------------------- helpers for moving parts
+const TAU = Math.PI * 2;
+/** Snap to a whole screen pixel (half a game unit): a part that bobs then keeps exactly the same shape. */
+const snap = (v) => Math.round(v * 2) / 2;
+const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
+/** A point part-way (u) along a limb from a to b, pushed v game units to its side. */
+function along(ax, ay, bx, by, u, v = 0) {
+  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
+  return [ax + dx * u - (dy / d) * v, ay + dy * u + (dx / d) * v];
+}
+function botAt(p, x) { let y = p.h - 1; while (y >= 0 && !p.d[y * p.w + x]) y--; return y; }
+/** Light from the left: the left edge of every shape gets lighter bands, the right edge darker ones. Bands are [pixels deep, factor]. */
+function side(p, lefts, rights) {
+  const s = p.d.slice(), w = p.w, h = p.h;
+  const ml = lefts.length ? lefts[lefts.length - 1][0] : 0, mr = rights.length ? rights[rights.length - 1][0] : 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, c = s[i];
+      if (!c || c === INK) continue;
+      let f = 0, dl = 0;
+      while (dl < ml && x - dl - 1 >= 0 && s[i - dl - 1]) dl++;
+      if (dl < ml) { for (const [n, k] of lefts) if (dl < n) { f = k; break; } }
+      else {
+        let dr = 0;
+        while (dr < mr && x + dr + 1 < w && s[i + dr + 1]) dr++;
+        if (dr < mr) for (const [n, k] of rights) if (dr < n) { f = k; break; }
+      }
+      if (f) p.d[i] = sh(c, f);
+    }
+  }
+  return p;
+}
+/** Rub out the outline in the upper part of a layer, so a limb grows out of the body instead of sitting on it. */
+function unink(p, yMax, ink = INK) {
+  for (let y = 0; y < Math.min(p.h, Math.round(yMax * 2)); y++) for (let x = 0; x < p.w; x++) if (p.d[y * p.w + x] === ink) p.d[y * p.w + x] = null;
+  return p;
+}
+/** The frames of one loop: fn(i) draws frame i of n. */
+const cycle = (n, fn) => () => Array.from({ length: n }, (_, i) => fn(i));
+
+// How many pictures each loop has. The walkers take a step with each foot over the loop, so every foot is
+// seen leaving the ground, swinging forward and coming down again a little at a time.
+const RAPTOR_N = 8, TRIKE_N = 8, ANKY_N = 8, PTERO_N = 6, BRONTO_N = 6, REX_N = 6;
+
 // ---------------------------------------------------------------- velociraptor (36 x 24)
 const RAP = { rus: '#b25c28', sand: '#dba75e', cream: '#f6e6bd', dark: '#7a3a1a', tip: '#3a2318', skin: '#c7a660', claw: '#f3ecd4', eye: '#ffd640', mouth: '#8a2a34' };
 
 function raptorLeg(hx, hy, ph, far) {
   const C = RAP, p = new Lay(36, 24), col = (c) => (far ? sh(c, 0.7) : c);
-  const [dx, up] = gait(ph, 4.8, 3.6), swing = up > 0.2;
-  const tx = hx + 1 + dx, ty = 23 - up;                                  // ball of the foot
-  const ax = tx - (swing ? 2.8 : 1.4), ay = ty - (swing ? 2.2 : 3.6);    // ankle
+  const [dx, up] = gait(ph, 4.8, 3.6), s = Math.min(1, up / 2.4);        // s: 0 with the foot on the ground .. 1 swinging forward
+  const tx = hx + 1 + dx, ty = 23 - up;                                   // ball of the foot
+  const ax = tx - (1.4 + 1.4 * s), ay = ty - (3.6 - 1.4 * s);             // ankle
   const [kx, ky] = ik(hx, hy, ax, ay, 4.2, 4.8, 1);
   tube(p, [[hx, hy, 2.3], [kx, ky, 1.5]], col(C.rus));                    // feathered thigh
   p.P([[hx - 2.2, hy], [kx - 2.4, ky + 1.6], [kx - 0.6, ky + 0.4]], col(C.rus));   // feather tuft behind the knee
   tube(p, [[kx, ky, 1.1], [ax, ay, 0.6]], col(C.skin));
   tube(p, [[ax, ay, 0.6], [tx, ty, 0.6]], col(C.skin));
-  const droop = swing ? 1 : 0.5;
-  p.P([[tx - 0.6, ty - 0.4], [tx + 1.6, ty - 0.2 + droop * 0.4], [tx + 3.2, ty + droop + 0.4], [tx - 0.6, ty + (swing ? 0.6 : 1)]], col(C.skin));   // toes
+  const droop = 0.5 + 0.5 * s;
+  p.P([[tx - 0.6, ty - 0.4], [tx + 1.6, ty - 0.2 + droop * 0.4], [tx + 3.2, ty + droop + 0.4], [tx - 0.6, ty + 1 - 0.4 * s]], col(C.skin));   // toes
+  tint(p, 0.78, (m) => {   // the scaly bands of a bird's leg
+    for (const [x0, y0, x1, y1, us] of [[kx, ky, ax, ay, [0.44, 0.66, 0.88]], [ax, ay, tx, ty, [0.4, 0.75]]]) {
+      for (const u of us) { const [a, b] = along(x0, y0, x1, y1, u, -1.3), [c, d] = along(x0, y0, x1, y1, u, 1.3); m.L(a, b, c, d, M, 0.5); }
+    }
+  });
   rim(p, [[1, 1.16]], [[1, 0.8]]);
-  p.on((q) => q.L(hx - 1.4, hy + 1, kx - 1.4, ky + 0.6, col(C.dark), 0.5));
+  p.on((q) => {
+    q.L(hx - 1.4, hy + 1, kx - 1.4, ky + 0.6, col(C.dark), 0.5);                                  // feather shafts on the thigh
+    const [fx, fy] = along(hx, hy, kx, ky, 0.5, -0.9), [gx, gy] = along(hx, hy, kx, ky, 0.95, -0.4);
+    q.L(fx, fy, gx, gy, col(sh(C.rus, 1.2)), 0.5);
+    q.D(kx - 2, ky + 1.5, col(C.cream));                                                          // pale tip of the tuft
+    q.L(tx + 0.6, ty + 0.4, tx + 2.4, ty + 0.4 + droop * 0.5, col(sh(C.skin, 0.7)), 0.5);         // the gap between the two toes
+  });
   p.outline(INK);
-  // the raised sickle claw
-  for (const [x, y] of [[0.5, -1], [0.5, -1.5], [1, -2], [1.5, -2], [2, -1.5]]) p.D(tx + x, ty + y, col(C.claw));
-  p.D(tx + 2.5, ty - 1, INK); p.D(tx + 1, ty - 1.5, INK); p.D(tx + 1.5, ty - 1.5, INK); p.D(tx + 1, ty - 2.5, INK); p.D(tx + 1.5, ty - 2.5, INK); p.D(tx + 2, ty - 2, INK); p.D(tx, ty - 2, INK);
+  p.D(tx + 3, ty + droop + 0.5, col(C.claw));                                                     // toe claw
+  // the raised sickle claw: held high and clear while the foot is down, tucked small while the foot swings forward
+  if (s < 0.5) {
+    for (const [x, y] of [[0.5, -1], [0.5, -1.5], [1, -2], [1.5, -2], [2, -1.5]]) p.D(tx + x, ty + y, col(C.claw));
+    for (const [x, y] of [[2.5, -1], [1, -1.5], [1.5, -1.5], [1, -2.5], [1.5, -2.5], [2, -2], [0, -2]]) p.D(tx + x, ty + y, INK);
+  } else p.on((q) => { q.D(tx + 1, ty - 0.5, col(C.claw)); q.D(tx + 1.5, ty - 1, col(C.claw)); });
   return p;
 }
 /** A small feathered arm, folded back like a wing, with a clawed hand at the front. */
@@ -195,8 +253,9 @@ function raptorWing(sx, sy, ang, far) {
   p.D(cx + 0.5, cy + 0.5, col(C.claw)); p.D(cx + 0.5, cy, col(C.claw));
   return p;
 }
-function raptorBody(f, b) {
-  const C = RAP, p = new Lay(36, 24), w = [0, -0.6, 0, 0.6][f], j = [0.9, 0.5, 0.9, 0.5][f], ty = b + w;
+/** Body, tail and head, drawn at rest height. w: how far the tail fan swings, j: how far the jaw hangs open. */
+function raptorBody(w, j) {
+  const C = RAP, p = new Lay(36, 24), b = 0, ty = w;
   // tail fan of feathers
   p.P([[7, 9 + ty], [4, 6.6 + ty], [1.6, 5.4 + ty], [2, 7 + ty], [0.2, 7.4 + ty], [1.4, 8.8 + ty], [0, 10 + ty], [1.4, 10.8 + ty], [0.4, 12.4 + ty], [2.2, 12.2 + ty], [2, 13.8 + ty], [4.4, 12.6 + ty], [7, 11 + ty]], C.rus);
   p.on((q) => {
@@ -220,8 +279,12 @@ function raptorBody(f, b) {
   body.P([[26.5, 3 + b], [30.5, 3.2 + b], [34.4, 4.7 + b], [34.8, 6 + b], [28, 6.6 + b]], C.sand);
   band(body, C.rus, 0.5, 4, true);
   band(body, C.cream, 0.34, 3, false);
-  tint(body, 0.78, (m) => { for (const x of [7, 9.5, 12, 15, 18]) m.L(x, 8 + b, x - 1, 12 + b, M, 0.5); });
-  tint(body, 1.16, (m) => { for (const [x, y] of [[13, 11], [16, 10.4], [19, 10.2], [14.6, 12.4], [17.6, 12]]) { m.D(x, y + b, M); m.D(x + 0.5, y + 0.5 + b, M); } });   // feather flecks
+  tint(body, 0.78, (m) => {
+    for (const x of [7, 9.5, 12, 15, 18]) m.L(x, 8 + b, x - 1, 12 + b, M, 0.5);
+    m.L(21.6, 8.4 + b, 20.8, 11 + b, M, 0.5); m.L(23.6, 6.6 + b, 22.8, 8.6 + b, M, 0.5);            // the same barring carries on up the neck
+  });
+  tint(body, 1.16, (m) => { for (const [x, y] of [[13, 11], [16, 10.4], [19, 10.2], [14.6, 12.4], [17.6, 12], [22.4, 10.2], [24.2, 7.8], [10.6, 10.4]]) { m.D(x, y + b, M); m.D(x + 0.5, y + 0.5 + b, M); } });   // feather flecks
+  tint(body, 0.9, (m) => { for (const [x, y] of [[12.6, 14.4], [15, 15], [17.6, 15], [20.2, 14.4], [22.4, 12.4], [23.8, 10.4]]) { m.D(x, y + b, M); m.D(x - 0.5, y + 0.5 + b, M); } });   // soft down on the belly and throat
   rim(body, [[1, 1.16]], [[1, 0.82]]);
   body.P([[28.6, 6.3 + b], [33.6, 6.4 + b], [33.5, 6.6 + b + j], [28.6, 6.9 + b]], C.mouth);        // hungry open mouth
   for (const x of [30, 31.5, 33]) body.D(x, 6.3 + b, '#ffffff');
@@ -232,19 +295,19 @@ function raptorBody(f, b) {
   for (let i = 0; i < fancy.length; i++) if (fancy[i] && !body.d[i]) p.d[i] = fancy[i];
   return p.outline(INK);
 }
-function raptor(f) {
-  const b = [0.5, 0, 0.5, 0][f], ph = f / 4, hx = 15.2, hy = 14.2 + b;
-  const sway = [0.22, 0, -0.22, 0][f];
+function raptor(i) {
+  const t = i / RAPTOR_N, ph = (i + 0.5) / RAPTOR_N, hx = 15.2;
+  const b = snap(0.5 + 0.5 * Math.cos(2 * TAU * t)), hy = 14.2 + b;      // the body dips as each foot takes the weight
   return frame(36, 24, [
     raptorLeg(hx + 1, hy - 0.3, ph + 0.5, true),
-    raptorBody(f, b),
+    [raptorBody(-0.6 * Math.sin(TAU * t), 0.7 + 0.2 * Math.cos(2 * TAU * t)), 0, b],
     raptorLeg(hx, hy, ph, false),
-    raptorWing(21.6, 11.4 + b, sway, false),
+    raptorWing(21.6, 11.4 + b, 0.22 * Math.cos(TAU * t), false),
   ]);
 }
 
 // ---------------------------------------------------------------- big four-legged walkers
-/** A pillar leg with a flat foot. o: { a, b, r0, r1, r2, stride, lift, bend, fh, col, nail, toe } */
+/** A pillar leg with a flat foot. o: { a, b, r0, r1, r2, stride, lift, bend, fh, col, toe }. Returns where its joints ended up. */
 function pillarLeg(p, hx, hy, ground, ph, o) {
   const [dx, up] = gait(ph, o.stride, o.lift);
   const [kx, ky, ex, ey] = ik(hx, hy, hx + (o.fx || 0) + dx, ground - o.fh - up, o.a, o.b, o.bend);
@@ -253,27 +316,47 @@ function pillarLeg(p, hx, hy, ground, ph, o) {
   const fw = o.r2 + (o.toe || 1), top = ey - 0.5, bot = ground - up;
   p.R(ex - o.r2, top, o.r2 + fw, bot - top, o.col);
   p.E(ex + fw - 1, bot - 1.2, 1.4, 1.2, o.col);
-  return [ex, bot, fw];
+  return { hx, hy, kx, ky, ex, ey, bot, fw, o };
 }
-function nails(p, ex, bot, fw, c, n = 3) { for (let i = 0; i < n; i++) p.R(ex + fw - 0.5 - i * 1.6, bot - 1.5, 1, 1.5, c); }
+/** Skin that travels with a pillar leg: creases at the knee and above the foot, and a few lighter and darker scales on the thigh. */
+function legSkin(p, g) {
+  const { hx, hy, kx, ky, ex, ey, o } = g, k = o.bend;
+  tint(p, 0.8, (m) => {
+    m.L(kx - k * o.r1 * 0.9, ky - 0.9, kx + k * o.r1 * 0.3, ky + 0.1, M, 0.5);
+    m.L(kx - k * o.r1 * 0.8, ky + 1, kx + k * o.r1 * 0.1, ky + 1.7, M, 0.5);
+    m.L(ex - o.r2, ey - 1.4, ex + o.r2 * 0.5, ey - 1, M, 0.5);
+    m.L(ex - o.r2, ey + 0.4, ex + o.r2 * 0.9, ey + 0.8, M, 0.5);
+  });
+  tint(p, 1.12, (m) => { for (const [u, v, r] of [[0.2, -1.6, 1.3], [0.62, 1.2, 1.1], [0.95, -1, 0.9]]) { const [x, y] = along(hx, hy, kx, ky, u, v * o.r0 / 5); m.E(x, y, r, r * 0.7, M); } });
+  tint(p, 0.88, (m) => { for (const [u, v, r] of [[0.4, 1.9, 1.1], [0.75, -1.5, 1]]) { const [x, y] = along(hx, hy, kx, ky, u, v * o.r0 / 5); m.E(x, y, r, r * 0.7, M); } });
+}
+/** Toenails along the front of a pillar foot, each with a shadowed side. */
+function nails(p, g, c, n = 3) {
+  for (let i = 0; i < n; i++) { const x = g.ex + g.fw - 0.5 - i * 1.6; p.R(x, g.bot - 1.5, 1, 1.5, c); p.R(x + 0.5, g.bot - 1, 0.5, 1, sh(c, 0.82)); }
+}
 
 // ---------------------------------------------------------------- triceratops (80 x 48)
 const TRI = { base: '#7a8250', dark: '#545a37', light: '#a1a76c', belly: '#d0c797', patch: '#a6663c', edge: '#d3be86', horn: '#f1e7c8', hornD: '#b9a67c', beak: '#dcbc6a', beakD: '#a8894a' };
 
-function trikeLegs(f, far, b) {
-  const C = TRI, p = new Lay(80, 48), col = far ? sh(C.base, 0.68) : C.base, off = far ? 3.5 : 0, ph = f / 4 + (far ? 0.5 : 0);
-  const hind = pillarLeg(p, 21 + off, 30 + b, 48, ph, { a: 8.3, b: 8.3, r0: 5.4, r1: 3.7, r2: 3.2, stride: 4.2, lift: 2.4, bend: 1, fh: 3, col, toe: 1.6 });
-  const fore = pillarLeg(p, 46 + off, 31 + b, 48, ph + 0.25, { a: 7.6, b: 7.6, r0: 4.3, r1: 3.4, r2: 3, stride: 4.2, lift: 2.4, bend: -1, fh: 3, col, toe: 1.6 });
-  if (!far) { band(p, C.belly, 0.12, 1.5, false); scaly(p, 4, 0.9); }
+function trikeLegs(ph, far, b) {
+  const C = TRI, p = new Lay(80, 48), col = far ? sh(C.base, 0.68) : C.base, off = far ? 3.5 : 0;
+  if (far) ph += 0.5;
+  const o = { stride: 4.2, lift: 3, fh: 3, col, toe: 1.6 };
+  const hind = pillarLeg(p, 21 + off, 30 + b, 48, ph, { ...o, a: 8.3, b: 8.3, r0: 5.4, r1: 3.7, r2: 3.2, bend: 1 });
+  const fore = pillarLeg(p, 46 + off, 31 + b, 48, ph + 0.25, { ...o, a: 7.6, b: 7.6, r0: 4.3, r1: 3.4, r2: 3, bend: -1 });
+  scaly(p, 4, 0.9);
+  legSkin(p, hind); legSkin(p, fore);
   rim(p, [[1, 1.12]], [[2, 0.8]]);
+  side(p, [[1, 1.1]], [[2, 0.88]]);
   const nail = far ? sh(C.horn, 0.7) : C.horn;
-  nails(p, hind[0], hind[1], hind[2], nail); nails(p, fore[0], fore[1], fore[2], nail);
+  nails(p, hind, nail); nails(p, fore, nail);
   p.outline(INK);
   return far ? p : unink(p, 31.5 + b);
 }
-function trikeBody(f, b) {
-  const C = TRI, p = new Lay(80, 48), rnd = rng(71), w = [0, 0.5, 0, -0.5][f];
-  tube(p, [[1.5, 34.5 + b + w, 0.8], [6, 33 + b + w * 0.6, 2.4], [13, 29.8 + b, 5.6], [22, 26 + b, 10]], C.base);
+/** Body and tail, drawn at rest height. w: how far the tail tip swings. */
+function trikeBody(w) {
+  const C = TRI, p = new Lay(80, 48), rnd = rng(71), b = 0;
+  tube(p, [[1.5, 34.5 + b + w, 0.8], [6, 33 + b + w * 0.6, 2.4], [13, 29.8 + b + w * 0.15, 5.6], [22, 26 + b, 10]], C.base);
   tell(p, 33, 25 + b, 21.5, 12.5, -0.05, C.base);
   p.E(23.5, 26 + b, 12, 12, C.base);
   p.E(45, 26.5 + b, 11, 11.5, C.base);
@@ -283,12 +366,14 @@ function trikeBody(f, b) {
   mottle(p, rnd, 26, 1.1, 0.8, 1.6, 6, 16, 52, 34);
   mottle(p, rnd, 16, 0.88, 0.8, 1.5, 6, 16, 52, 36);
   scaly(p, 4, 0.9);
+  tint(p, 0.9, (m) => { for (let x = 8; x <= 46; x += 3.4) { const y = botAt(p, Math.round(x * 2)) / 2; m.L(x, y, x - 0.8, y - 3, M, 0.5); } });   // belly creases
   rim(p, [[2, 1.2], [4, 1.08]], [[2, 0.76], [5, 0.9]]);
   tint(p, 0.84, (m) => { m.L(40, 16 + b, 41.5, 33 + b, M, 0.5); m.L(27, 30 + b, 30.5, 36 + b, M, 0.5); });   // shoulder and thigh folds
   return p.outline(INK);
 }
-function trikeHead(f, b) {
-  const C = TRI, n = b + [0, 0.5, 0, -0.5][f], rnd = rng(9);
+/** The head, drawn at rest height: [frill, far horn, face]. */
+function trikeHead() {
+  const C = TRI, n = 0, rnd = rng(9);
   // far brow horn
   const back = new Lay(80, 48);
   tube(back, [[61.6, 18.8 + n, 1.6], [66, 12.4 + n, 1.1], [71.4, 6.8 + n, 0.4]], C.hornD);
@@ -331,40 +416,59 @@ function trikeHead(f, b) {
   p.outline(INK);
   return [p, back, face];
 }
-function trike(f) {
-  const b = [0, 0.5, 0, 0.5][f];
-  return frame(80, 48, [trikeLegs(f, true, b), trikeBody(f, b), trikeLegs(f, false, b), ...trikeHead(f, b)]);
+let trikeHeadParts;
+function trike(i) {
+  const t = i / TRIKE_N, ph = (i + 0.5) / TRIKE_N;
+  const b = snap(0.5 - 0.5 * Math.cos(2 * TAU * t));          // a gentle bob, twice a stride
+  const n = b + snap(0.5 * Math.sin(TAU * t));                // the heavy head nods a little behind the body
+  trikeHeadParts = trikeHeadParts || trikeHead();
+  return frame(80, 48, [trikeLegs(ph, true, b), [trikeBody(1.2 * Math.sin(TAU * t)), 0, b], trikeLegs(ph, false, b), ...trikeHeadParts.map((l) => [l, 0, n])]);
 }
 
 // ---------------------------------------------------------------- ankylosaurus (76 x 34)
 const ANK = { base: '#857663', dark: '#5b4f43', plate: '#ab9d85', plateL: '#cdc0a4', belly: '#cdbfa0', spike: '#e8dfc4', spikeD: '#b3a587' };
 
-function ankyLegs(f, far, b) {
-  const C = ANK, p = new Lay(76, 34), col = far ? sh(C.base, 0.66) : C.base, off = far ? 3.5 : 0, ph = f / 4 + (far ? 0.5 : 0);
-  const o = { a: 5.2, b: 5.2, r0: 4, r1: 3.1, r2: 2.8, stride: 3, lift: 1.6, fh: 2.5, col, toe: 1.4 };
+function ankyLegs(ph, far, b) {
+  const C = ANK, p = new Lay(76, 34), k = far ? 0.66 : 1, col = sh(C.base, k), off = far ? 3.5 : 0;
+  if (far) ph += 0.5;
+  const o = { a: 5.2, b: 5.2, r0: 4, r1: 3.1, r2: 2.8, stride: 3, lift: 2, fh: 2.5, col, toe: 1.4 };
   const hind = pillarLeg(p, 25 + off, 22 + b, 34, ph, { ...o, bend: 1 });
   const fore = pillarLeg(p, 51 + off, 22.5 + b, 34, ph + 0.25, { ...o, bend: -1, r0: 3.6 });
-  if (!far) { scaly(p, 4, 0.88); p.on((q) => { for (const [x, y] of [[25, 24], [51, 24.5]]) { q.E(x - 1 + off, y + b, 1.3, 1, C.plate); q.E(x + 1.6 + off, y + 2 + b, 1.2, 0.9, C.plate); } }); }
+  scaly(p, 4, 0.88);
+  legSkin(p, hind); legSkin(p, fore);
+  p.on((q) => {   // bony studs down each leg
+    for (const g of [hind, fore]) {
+      for (const [u, v] of [[0.1, -1.4], [0.5, 1.3], [0.9, -0.9]]) { const [x, y] = along(g.hx, g.hy, g.kx, g.ky, u, v); q.E(x, y, 1.2, 0.9, sh(C.plate, k)); q.D(x - 0.5, y - 0.5, sh(C.plateL, k)); }
+      const [x, y] = along(g.kx, g.ky, g.ex, g.ey, 0.55, 0.6); q.E(x, y, 1, 0.8, sh(C.plate, k)); q.D(x - 0.5, y - 0.5, sh(C.plateL, k));
+    }
+  });
   rim(p, [[1, 1.12]], [[2, 0.8]]);
+  side(p, [[1, 1.1]], [[2, 0.88]]);
   const nail = far ? sh(C.spike, 0.7) : C.spike;
-  nails(p, hind[0], hind[1], hind[2], nail); nails(p, fore[0], fore[1], fore[2], nail);
+  nails(p, hind, nail); nails(p, fore, nail);
   return p.outline(INK);
 }
-function ankyBody(f, b) {
-  const C = ANK, p = new Lay(76, 34), sw = [0, -1, 0, 1][f];
-  // tail and club
-  tube(p, [[23, 16.5 + b, 5.5], [16, 17 + b + sw * 0.4, 3], [9, 17.2 + b + sw, 2.1]], C.base);
+/** Tail and club, drawn at rest height. sw: how far the club swings. */
+function ankyTail(sw) {
+  const C = ANK, p = new Lay(76, 34);
+  tube(p, [[23, 16.5, 5.5], [16, 17 + sw * 0.4, 3], [9, 17.2 + sw, 2.1]], C.base);
   band(p, C.belly, 0.3, 2, false);
-  p.on((q) => { for (const x of [11, 13.6, 16.2]) { q.E(x, 15.4 + b + sw * 0.6, 1, 0.8, C.plate); } });
+  tint(p, 0.82, (m) => { for (let x = 10.4; x < 21; x += 2.2) m.L(x, 8, x - 0.8, 28, M, 0.5); });           // rings of armour
+  p.on((q) => { for (let x = 9.4; x < 20.5; x += 2.2) { const y = topAt(p, Math.round(x * 2)) / 2; q.E(x, y + 1, 1, 0.8, C.plate); q.D(x - 0.5, y + 0.5, C.plateL); } });
   rim(p, [[1, 1.14]], [[2, 0.8]]);
-  const club = new Lay(76, 34), cy = 17.3 + b + sw;
+  const club = new Lay(76, 34), cy = 17.3 + sw;
   club.E(5, cy - 0.3, 3.6, 3.2, C.spike); club.E(7, cy + 0.4, 2.7, 2.7, C.spike); club.E(3.4, cy + 0.8, 2.8, 2.4, C.spike);
+  tint(club, 0.9, (m) => { for (const [x, y] of [[3, -1], [6.4, -1.6], [4.4, 1.2], [7.6, 1.4], [2.4, 1.6]]) m.E(x, cy + y, 0.9, 0.7, M); });   // pitted bone
   rim(club, [[2, 1.1]], [[2, 0.76]]);
+  side(club, [[1, 1.08]], [[1, 0.9]]);
   club.on((q) => { q.L(5.8, cy - 2.4, 5.2, cy + 2.6, C.spikeD, 0.5); q.D(2.5, cy - 0.5, C.spikeD); q.D(7.5, cy - 0.5, C.spikeD); });
   club.outline(INK);
   p.outline(INK);
-  // the armoured body: a flat-topped loaf
-  const q = new Lay(76, 34);
+  return [p, club];
+}
+/** The armoured body, drawn at rest height: a flat-topped loaf. */
+function ankyShell() {
+  const C = ANK, b = 0, q = new Lay(76, 34);
   q.R(22, 9.5 + b, 34, 12, C.dark);
   q.E(22.5, 17 + b, 7, 7.5, C.dark); q.E(55.5, 17.2 + b, 7, 7.7, C.dark);
   q.E(39, 19 + b, 22, 6.6, C.dark);
@@ -383,11 +487,10 @@ function ankyBody(f, b) {
   });
   for (let x = 23.2; x < 56; x += 4.2) q.R(x - 1.1, 9 + b, 2.6, 0.5, C.plateL);   // low keels along the flat back
   for (let x = 20.5; x < 59; x += 5.2) { q.P([[x - 1.5, 21.4 + b], [x + 1.7, 21.4 + b], [x - 0.6, 24.8 + b]], C.spike); q.L(x + 1, 21.8 + b, x - 0.4, 24.2 + b, C.spikeD, 0.5); }   // side spikes
-  q.outline(INK);
-  return [p, club, q];
+  return q.outline(INK);
 }
-function ankyHead(f, b) {
-  const C = ANK, p = new Lay(76, 34), n = b + [0, 0.5, 0, 0.5][f], rnd = rng(5);
+function ankyHead() {
+  const C = ANK, p = new Lay(76, 34), n = 0, rnd = rng(5);
   p.P([[59, 13 + n], [57.4, 8.2 + n], [63, 12 + n]], C.spike);            // back horn
   p.P([[59.4, 21.4 + n], [57.2, 26 + n], [63.4, 23 + n]], C.spike);       // cheek horn
   p.P([[58, 13 + n], [64.6, 11.6 + n], [70.4, 13.6 + n], [74.6, 17.6 + n], [75.2, 21 + n], [73, 23.4 + n], [68, 24 + n], [60.6, 24 + n], [57, 20 + n]], C.base);
@@ -405,36 +508,72 @@ function ankyHead(f, b) {
   p.L(74.6, 21.4 + n, 69.4, 21.8 + n, INK, 0.5); p.D(69, 21.5 + n, INK);
   return p.outline(INK);
 }
-function anky(f) {
-  const b = [0, 0.5, 0, 0.5][f];
-  const [tail, club, body] = ankyBody(f, b);
-  return frame(76, 34, [ankyLegs(f, true, b), tail, club, body, ankyLegs(f, false, b), ankyHead(f, b)]);
+let ankyParts;
+function anky(i) {
+  const t = i / ANKY_N, ph = (i + 0.5) / ANKY_N;
+  const b = snap(0.5 - 0.5 * Math.cos(2 * TAU * t));
+  const n = b + snap(0.5 * Math.sin(TAU * t));
+  ankyParts = ankyParts || [ankyShell(), ankyHead()];
+  const [tail, club] = ankyTail(-snap(1.5 * Math.sin(TAU * t)));
+  return frame(76, 34, [ankyLegs(ph, true, b), [tail, 0, b], [club, 0, b], [ankyParts[0], 0, b], ankyLegs(ph, false, b), [ankyParts[1], 0, n]]);
 }
 
 // ---------------------------------------------------------------- pteranodon (44 x 28)
 const PTE = { body: '#c6965c', belly: '#efdcae', wing: '#b8745a', wingL: '#d79c74', wingD: '#8a4e3e', bone: '#7a4632', crest: '#dc5a3a', crestL: '#f2c44c', beak: '#efc95e', beakD: '#b98a34' };
-
-function pteroWing(f, b, far) {
+// wrist, wing tip, and the middle of the trailing edge, for wings up / level / down
+const FLAP = [[[19.8, 6.8], [6.6, 0.8], [12.4, 9.6]], [[24.6, 10.6], [5, 8], [13, 12.4]], [[22.6, 21.6], [8.6, 27.2], [13.6, 20.6]]];
+/** Where wing point k is for a flap position a: 1 = wings up .. -1 = wings down. The level pose sits nearer the top, so equal steps of a are equal steps of the wing's angle. */
+function flapAt(k, a) {
+  const u = FLAP[0][k], m = FLAP[1][k], d = FLAP[2][k], c = 0.52;
+  const [B, s] = a >= c ? [u, (a - c) / (1 - c)] : [d, (c - a) / (1 + c)];
+  return [m[0] + (B[0] - m[0]) * s, m[1] + (B[1] - m[1]) * s];
+}
+// The six pictures of one wing beat: [arm, wing tip, how far the wing is tucked in]. Down the stroke the tip trails
+// a little above the arm; on the way back up it trails below and the wing is pulled in. No picture is taken as the
+// wing passes dead level, where a wing seen from the side is only a thin line.
+const BEAT = [[1, 1, 0], [0.5, 0.62, 0], [-0.62, -0.5, 0], [-1, -1, 0], [-0.62, -0.76, 0.18], [0.5, 0.34, 0.1]];
+/** One skin wing. a: where the arm is (1 up .. -1 down), aT: where the tip is, fold: how far it is tucked in, b: how high the body is riding. */
+function pteroWing(a, aT, fold, b, far) {
   const C = PTE, p = new Lay(44, 28), col = (c) => (far ? sh(c, 0.72) : c), o = far ? [3, -0.6] : [0, 0];
   const S = [21.6 + o[0] * 0.5, 14.4 + b], Hp = [15.6 + o[0] * 0.5, 16.6 + b];
-  // wrist, wing tip, and the middle of the trailing edge, for wings up / level / down
-  const [W, T, Q] = [[[19.8, 6.8], [6.6, 0.8], [12.4, 9.6]], [[24.6, 10.6], [5, 8], [13, 12.4]], [[22.6, 21.6], [8.6, 27.2], [13.6, 20.6]]][f].map(([x, y]) => [x + o[0], y + o[1] + b * 0.4]);
-  const lead = [(W[0] + T[0]) / 2, (W[1] + T[1]) / 2 + (f === 2 ? 0.8 : -0.8)];          // the leading edge bows a little
-  const trail = [(T[0] + Q[0]) / 2 + 1.2, (T[1] + Q[1]) / 2 + (f === 2 ? -0.6 : 0.6)];     // the trailing edge is scooped
+  const k = clamp(2.5 * a + 1.25);                                       // which way the wing cups (1 while it is up or level, -1 at the bottom)
+  const at = (j, v) => { const [x, y] = flapAt(j, v); return [x + o[0], y + o[1] + b * 0.4]; };
+  const W = at(0, a), Q = at(2, (a + aT) / 2);
+  let T = at(1, aT);
+  T = [T[0] + (W[0] - T[0]) * fold, T[1] + (W[1] - T[1]) * fold];
+  const lead = [(W[0] + T[0]) / 2, (W[1] + T[1]) / 2 - 0.8 * k];         // the leading edge bows a little
+  const trail = [(T[0] + Q[0]) / 2 + 1.2, (T[1] + Q[1]) / 2 + 0.6 * k];  // the trailing edge is scooped
+  const mid = (A, B, u) => [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u];
   p.P([[S[0] + 0.6, S[1] - 1.2], W, lead, T, trail, Q, Hp, [S[0], S[1] + 1.4]], col(C.wing));
   p.on((q) => {
-    q.P([S, W, lead, T, [(W[0] + T[0]) / 2 + 0.6, (W[1] + T[1]) / 2 + (f === 2 ? -2.2 : 2.2)]], col(C.wingL));
-    for (const k of [0.25, 0.5, 0.75]) q.L(W[0] + (T[0] - W[0]) * k, W[1] + (T[1] - W[1]) * k, Hp[0] + (Q[0] - Hp[0]) * k * 1.15, Hp[1] + (Q[1] - Hp[1]) * k * 1.15, col(C.wingD), 0.5);
+    q.P([T, trail, Q, Hp, mid(Hp, S, 0.35), mid(Q, W, 0.3), mid(trail, lead, 0.3)], col(sh(C.wing, 0.86)));   // the thin trailing part of the skin is darker
+    q.P([S, W, lead, T, [(W[0] + T[0]) / 2 + 0.6, (W[1] + T[1]) / 2 + 2.2 * k]], col(C.wingL));
+    for (const u of [0.25, 0.5, 0.75]) q.L(W[0] + (T[0] - W[0]) * u, W[1] + (T[1] - W[1]) * u, Hp[0] + (Q[0] - Hp[0]) * u * 1.15, Hp[1] + (Q[1] - Hp[1]) * u * 1.15, col(C.wingD), 0.5);
   });
+  tint(p, 1.1, (m) => {   // fine stiffening fibres in the skin, between the folds
+    for (const u of [0.12, 0.38, 0.62, 0.88]) { const A = mid(W, T, u), B = [Hp[0] + (Q[0] - Hp[0]) * u * 1.15, Hp[1] + (Q[1] - Hp[1]) * u * 1.15], A2 = mid(A, B, 0.45); m.L(A2[0], A2[1], B[0], B[1], M, 0.5); }
+  });
+  scaly(p, 4, 0.93);
+  rim(p, [[1, 1.12]], [[1, 0.82]]);
   tube(p, [[S[0], S[1], 1.1], [W[0], W[1], 0.8]], col(C.bone));
   tube(p, [[W[0], W[1], 0.8], [lead[0], lead[1], 0.6], [T[0], T[1], 0.3]], col(C.bone));
-  p.L(W[0], W[1], W[0] + 1.8, W[1] + (f === 2 ? 1.2 : -1.2), col(C.bone), 0.5);            // the three small fingers
+  tint(p, 1.3, (m) => { m.L(S[0] - 0.2, S[1] - 0.6, W[0] - 0.4, W[1] - 0.4, M, 0.5); m.L(W[0] - 0.4, W[1] - 0.4, lead[0], lead[1] - 0.3, M, 0.5); });   // light along the top of the arm bones
+  for (const [dx, dy] of [[1.8, -1.2], [2.2, -0.2], [1.6, 0.8]]) p.L(W[0], W[1], W[0] + dx, W[1] + dy * k, col(C.bone), 0.5);   // the three small fingers
   return p.outline(INK);
 }
-function pteroBody(f, b) {
-  const C = PTE, p = new Lay(44, 28);
+/** Body, legs, neck and head, drawn at rest height. */
+function pteroBody() {
+  const C = PTE, p = new Lay(44, 28), b = 0;
   p.P([[30, 10 + b], [32.4, 8.4 + b], [28, 5.4 + b], [22.4, 3 + b], [25.6, 7.2 + b]], C.crest);            // head crest
-  p.on((q) => { q.P([[30.5, 10 + b], [32.6, 8.4 + b], [29, 6 + b], [27.6, 8 + b]], C.crestL); q.L(23.4, 3.6 + b, 28, 8 + b, sh(C.crest, 0.8), 0.5); });
+  p.on((q) => {
+    q.P([[30.5, 10 + b], [32.6, 8.4 + b], [29, 6 + b], [27.6, 8 + b]], C.crestL);
+    q.L(23.4, 3.6 + b, 28, 8 + b, sh(C.crest, 0.8), 0.5);
+    q.L(24.4, 3.8 + b, 28.2, 5.6 + b, sh(C.crest, 1.2), 0.5); q.L(26.4, 7 + b, 28.4, 8.6 + b, sh(C.crest, 0.8), 0.5);
+  });
+  const far = new Lay(44, 28);                                                                               // the far leg, trailing just behind the near one
+  tube(far, [[16.6, 16.2 + b, 1.2], [13, 17.6 + b, 0.7], [10.6, 17.8 + b, 0.5]], sh(C.body, 0.72));
+  far.L(10.6, 17.8 + b, 9.2, 17.2 + b, sh(C.body, 0.72), 0.5);
+  far.outline(INK);
   const q = new Lay(44, 28);
   tube(q, [[16.4, 17 + b, 1.4], [12.6, 18.6 + b, 0.8], [10, 19 + b, 0.6]], C.body);                          // trailing legs
   q.L(10, 19 + b, 8.6, 18.4 + b, C.body, 0.5); q.L(10, 19 + b, 8.6, 19.6 + b, C.body, 0.5);
@@ -442,17 +581,23 @@ function pteroBody(f, b) {
   tube(q, [[24.4, 15 + b, 2.2], [27.6, 13 + b, 1.6], [30, 11.2 + b, 1.5]], C.body);
   q.E(31, 10.6 + b, 2.4, 2, C.body);
   band(q, C.belly, 0.4, 2.4, false, 14, 32);
+  tint(q, 0.86, (m) => { for (const [x, y] of [[17.4, 14.8], [19.8, 14.2], [22.2, 13.8], [24.6, 13.2], [26.8, 12], [28.8, 10.6], [18.6, 16.2], [21.4, 15.6], [24, 15]]) { m.D(x, y + b, M); m.D(x - 0.5, y + 0.5 + b, M); } });   // short fuzz
+  tint(q, 0.84, (m) => { m.L(12.4, 18.2 + b, 12.8, 19.2 + b, M, 0.5); m.L(14.4, 17.4 + b, 14.8, 18.6 + b, M, 0.5); });   // leg creases
   q.P([[31.4, 8.8 + b], [36, 9.5 + b], [43.7, 12.3 + b], [36, 12.7 + b], [31, 12.6 + b]], C.beak);         // long toothless beak
   rim(q, [[1, 1.14]], [[1, 0.82]]);
   q.L(33, 11.4 + b, 43, 12.3 + b, C.beakD, 0.5);
+  q.L(34.4, 12 + b, 40, 12.4 + b, sh(C.beak, 0.88), 0.5);
   q.E(32.2, 10.4 + b, 0.8, 0.8, INK); q.D(32, 10 + b, '#ffffff');
   q.D(36.5, 10.5 + b, C.beakD);
-  p.stamp(q);
-  return p.outline(INK);
+  far.stamp(p.stamp(q).outline(INK));
+  return far;
 }
-function ptero(f) {
-  const b = [1, 0, -1][f];
-  return frame(44, 28, [pteroWing(f, b, true), pteroBody(f, b), pteroWing(f, b, false)]);
+let pteroParts;
+function ptero(i) {
+  const t = i / PTERO_N, b = snap(Math.cos(TAU * t));                   // the body sinks as the wings go up and is lifted as they beat down
+  pteroParts = pteroParts || pteroBody();
+  const [a, aT, fold] = BEAT[i];
+  return frame(44, 28, [pteroWing(a, aT, fold, b, true), [pteroParts, 0, b], pteroWing(a, aT, fold, b, false)]);
 }
 
 // ---------------------------------------------------------------- brontosaurus, far away (200 x 140)
@@ -466,49 +611,58 @@ function brontoLegs(far) {
     p.R(x + off - r + 2.5, 131, r * 2 - 3.5, 9, col);
     p.E(x + off + r - 1.8, 137.4, 2.6, 2.6, col); p.E(x + off - r + 3, 137.6, 2, 2.4, col);
   }
-  if (!far) {
-    scaly(p, 6, 0.94);
-    tint(p, 0.9, (m) => { for (const [x, , k] of legs) for (const y of [106, 110, 124, 128]) m.L(x - 9 + k * 2, y, x + 9 + k * 2, y + 1.4, M, 0.5); });
-  }
+  scaly(p, 6, 0.94);
+  tint(p, 0.9, (m) => { for (const [x, , k] of legs) for (const y of [104, 107, 110, 122, 125, 128, 132]) m.L(x + off - 9 + k * 2, y, x + off + 9 + k * 2, y + 1.4, M, 0.5); });   // knee and ankle wrinkles
+  tint(p, 1.07, (m) => { for (const [x, r] of legs) for (const [dx, y, s] of [[-3, 97, 3.4], [4, 116, 2.6], [-2, 120, 2], [2, 101, 2.2]]) m.E(x + off + dx * r / 12, y, s, s * 0.7, M); });
+  tint(p, 0.93, (m) => { for (const [x, r] of legs) for (const [dx, y, s] of [[5, 94, 2.8], [-4, 108, 2.4], [1, 129, 2]]) m.E(x + off + dx * r / 12, y, s, s * 0.7, M); });
   rim(p, [[2, 1.1]], [[3, 0.84]]);
+  side(p, [[2, 1.08]], [[3, 0.9]]);
   const nail = far ? sh(C.belly, 0.8) : C.belly;
-  for (const [x, r] of legs) for (let i = 0; i < 3; i++) p.R(x + off + r - 1.4 - i * 3.4, 137, 2, 3, nail);
+  for (const [x, r] of legs) for (let i = 0; i < 3; i++) { p.R(x + off + r - 1.4 - i * 3.4, 137, 2, 3, nail); p.R(x + off + r - 0.4 - i * 3.4, 138, 1, 2, sh(nail, 0.84)); }
   p.outline(C.line);
   return far ? p : unink(p, 97, C.line);
 }
-function brontoBody(f) {
-  const C = BRO, p = new Lay(200, 140), rnd = rng(33), sw = f ? 1.5 : 0;
-  tube(p, [[3, 97 + sw, 1.2], [20, 93 + sw * 0.6, 4], [40, 87, 9.5], [60, 80, 18]], C.base);
+/** Body, tail, neck and head for frame i of the chewing loop: [body, mouthful of leaves]. */
+function brontoBody(i) {
+  const C = BRO, p = new Lay(200, 140), rnd = rng(33), t = i / BRONTO_N, u = TAU * (t + 1 / 12);
+  const sw = 1.5 * Math.sin(u - 1.3);                                    // slow swing of the tail
+  const nx = snap(Math.sin(u)), ny = snap(0.5 * Math.cos(u));            // the head drifts in a small circle as the long neck sways
+  const jaw = 0.6 * (1 - Math.cos(TAU * t)), blink = i === 4;
+  tube(p, [[3, 97 + sw, 1.2], [20, 93 + sw * 0.6, 4], [40, 87 + sw * 0.15, 9.5], [60, 80, 18]], C.base);
   tell(p, 92, 79, 45, 27, -0.04, C.base);
   p.E(70, 80, 24, 25, C.base); p.E(116, 78, 22, 24, C.base);
-  tube(p, [[120, 72, 19], [140, 57, 12.5], [154, 39, 8.6], [166, 24, 6.6], [177, 15.4, 5.6], [181, 13.6, 5.2]], C.base);
-  p.E(184, 12.4, 7.4, 4.9, C.base);
-  p.E(190, 14.4, 5.6, 3.9, C.base);
+  tube(p, [[120, 72, 19], [140 + nx * 0.25, 57 + ny * 0.25, 12.5], [154 + nx * 0.5, 39 + ny * 0.5, 8.6], [166 + nx * 0.75, 24 + ny * 0.75, 6.6], [177 + nx, 15.4 + ny, 5.6], [181 + nx, 13.6 + ny, 5.2]], C.base);
+  p.E(184 + nx, 12.4 + ny, 7.4, 4.9, C.base);
+  p.E(190 + nx, 14.4 + ny, 5.6, 3.9, C.base);
+  p.E(189 + nx, 15.4 + ny + jaw, 4.6, 3, C.base);                        // the lower jaw, working up and down
   band(p, C.dark, 0.18, 6, true);
   band(p, C.belly, 0.3, 14, false);
   stripes(p, rnd, 10, 170, 9, 5, 12, 4, -0.2, 0.92);
   mottle(p, rnd, 40, 1.07, 1.5, 4, 30, 55, 135, 100);
   mottle(p, rnd, 26, 0.93, 1.5, 3.5, 30, 55, 135, 104);
   scaly(p, 6, 0.95);
+  tint(p, 0.93, (m) => { for (let x = 30; x <= 132; x += 6.5) { const y = botAt(p, Math.round(x * 2)) / 2; m.L(x, y, x - 1.6, y - Math.min(7, (x - 14) * 0.2), M, 0.5); } });   // belly creases
   rim(p, [[3, 1.16], [7, 1.07]], [[3, 0.8], [8, 0.9]]);
   tint(p, 0.88, (m) => {   // neck and shoulder folds
-    for (const [x, y] of [[134, 64], [142, 55], [149, 46], [155, 38], [161, 30]]) m.L(x - 6, y - 4, x + 5, y + 6, M, 0.5);
+    for (const [x, y, k] of [[134, 64, 0.18], [142, 55, 0.3], [149, 46, 0.42], [155, 38, 0.55], [161, 30, 0.68]]) m.L(x - 6 + nx * k, y - 4 + ny * k, x + 5 + nx * k, y + 6 + ny * k, M, 0.5);
     m.L(104, 62, 110, 98, M, 0.5); m.L(76, 70, 82, 100, M, 0.5);
   });
   // face
-  const jaw = f ? 1.2 : 0;
-  p.L(189, 16.6 + jaw * 0.3, 195, 16.2 + jaw, C.line, 0.5);
-  p.E(186.4, 11.6, 1.2, 1.2, C.line); p.D(186, 11, '#e8efe6');
-  p.D(193.5, 12.5, C.line);
+  p.L(189 + nx, 16.6 + ny + jaw * 0.3, 195 + nx, 16.2 + ny + jaw, C.line, 0.5);
+  if (blink) p.L(185.4 + nx, 12 + ny, 187.4 + nx, 12 + ny, C.line, 0.5);
+  else { p.E(186.4 + nx, 11.6 + ny, 1.2, 1.2, C.line); p.D(186 + nx, 11 + ny, '#e8efe6'); }
+  p.D(193.5 + nx, 12.5 + ny, C.line);
   p.outline(C.line);
   // a mouthful of leaves
-  const lf = new Lay(200, 140);
-  lf.E(195.5, 18.4 + jaw, 2.4, 1.6, C.leaf); lf.E(193.4, 20.2 + jaw, 1.8, 1.4, sh(C.leaf, 0.86)); lf.E(197, 20.8 + jaw * 1.4, 1.6, 1.2, sh(C.leaf, 1.12));
+  const lf = new Lay(200, 140), lx = nx, ly = ny + snap(jaw);
+  lf.E(195.5 + lx, 18.4 + ly, 2.4, 1.6, C.leaf); lf.E(193.4 + lx, 20.2 + ly, 1.8, 1.4, sh(C.leaf, 0.86)); lf.E(197 + lx, 20.8 + ly, 1.6, 1.2, sh(C.leaf, 1.12));
   lf.outline(C.line);
   return [p, lf];
 }
-function bronto(f) {
-  return frame(200, 140, [brontoLegs(true), ...brontoBody(f), brontoLegs(false)]);
+let brontoLegParts;
+function bronto(i) {
+  brontoLegParts = brontoLegParts || [brontoLegs(true), brontoLegs(false)];
+  return frame(200, 140, [brontoLegParts[0], ...brontoBody(i), brontoLegParts[1]]);
 }
 
 // ---------------------------------------------------------------- THE BOSS: tyrannosaurus rex
@@ -517,10 +671,14 @@ export const TREX = { neck: { x: 204, y: 43 }, pivot: { x: 24, y: 30 } };
 const NECK_R = 19, JOIN_R = 23;
 const REX = { base: '#5b5f37', dark: '#414527', deep: '#2b2e1c', light: '#7d8350', belly: '#b7ac7c', bellyD: '#8d8a5c', claw: '#4a4238', clawL: '#9a907c', tooth: '#f4eed6', toothD: '#b9b094', mouth: '#5e1c2c', mouthL: '#8a3040', tongue: '#d9727e', eye: '#f2b52e', fuzz: '#2a2418', fuzzL: '#8d7c4c' };
 
-/** Torso, tail and neck. `ext` carries the neck on past the join (used to paint the piece of neck that travels with the head). */
-function rexTorso(f, ext) {
-  const C = REX, p = new Lay(240, 176), rnd = rng(65), br = f ? 1 : 0;
-  tube(p, [[3, 60 + br, 1.4], [26, 60.5 + br * 0.6, 7], [52, 62.5, 13], [80, 65.5, 20], [102, 69, 26]], C.base);
+/**
+ * Torso, tail and neck. br: how full the chest is (0 breathed out .. 1 breathed in), sw: how far the tail tip has swung.
+ * Neither moves the neck, so the head always meets the body in the same place. `ext` carries the neck on past the
+ * join (used to paint the piece of neck that travels with the head).
+ */
+function rexTorso(br, sw, ext) {
+  const C = REX, p = new Lay(240, 176), rnd = rng(65);
+  tube(p, [[3, 60 + sw, 1.4], [26, 60.5 + sw * 0.6, 7], [52, 62.5 + sw * 0.2, 13], [80, 65.5, 20], [102, 69, 26]], C.base);
   p.E(112, 72, 30, 27, C.base);
   tell(p, 144, 76 + br * 0.6, 44, 29 + br * 1.2, -0.03, C.base);
   p.E(170, 76 + br * 0.5, 22, 25.5 + br, C.base);
@@ -533,6 +691,9 @@ function rexTorso(f, ext) {
   mottle(p, rnd, 70, 1.1, 1.2, 3.2, 20, 50, 215, 96);
   mottle(p, rnd, 60, 0.86, 1.2, 3, 20, 44, 215, 100);
   scaly(p, 6, 0.9, 2);
+  tint(p, 0.88, (m) => {   // broad belly scales, from the tail to the chest
+    for (let x = 30; x <= 180; x += 4.5) { const y = botAt(p, Math.round(x * 2)) / 2, len = Math.min(8, (x - 10) * 0.16); m.L(x, y, x - len * 0.3, y - len, M, 0.5); }
+  });
   rim(p, [[3, 1.24], [8, 1.1]], [[4, 0.72], [10, 0.87]]);
   tint(p, 0.8, (m) => {   // skin folds: shoulder, belly, tail base
     m.L(176, 60, 186, 96, M, 0.5); m.L(166, 52, 172, 70, M, 0.5); m.L(98, 50, 92, 86, M, 0.5);
@@ -547,11 +708,6 @@ function rexTorso(f, ext) {
     const len = 2 + rnd() * (x > 330 ? 5 : 3), light = rnd() < 0.28;
     for (let k = 0; k < len; k++) p.set(x - k * 0.55, t - k, light && k > len - 3 ? C.fuzzL : C.fuzz);
   }
-  return p;
-}
-/** Rub out the outline in the upper part of a layer, so a limb grows out of the body instead of sitting on it. */
-function unink(p, yMax, ink = INK) {
-  for (let y = 0; y < Math.min(p.h, Math.round(yMax * 2)); y++) for (let x = 0; x < p.w; x++) if (p.d[y * p.w + x] === ink) p.d[y * p.w + x] = null;
   return p;
 }
 function rexLeg(hip, knee, ankle, toe, far) {
@@ -576,17 +732,16 @@ function rexLeg(hip, knee, ankle, toe, far) {
   tube(p, [[kx - 2, ky + 2, 12.5], [(kx + ax) / 2 - 3.5, (ky + ay) / 2 - 2, 11.5], [ax, ay, 6.6]], col(C.base));   // shin with its calf
   p.E(ax - 0.6, ay + 0.6, 7, 7, col(C.base));                                                    // ankle
   tube(p, [[ax, ay, 6.4], [(ax + tx) / 2 + 0.6, (ay + ty) / 2, 5.8], [tx, ty, 6.4]], col(C.base));
-  if (!far) {
-    stripes(p, rnd, hx - 24, hx + 30, 9, 8, 16, 4.5, -0.1, 0.76);
-    mottle(p, rnd, 30, 1.1, 1.2, 2.6, hx - 22, hy - 16, kx + 12, 170);
-    mottle(p, rnd, 26, 0.86, 1.2, 2.6, hx - 22, hy - 16, kx + 12, 170);
-  }
+  stripes(p, rnd, hx - 24, hx + 30, 9, 8, 16, 4.5, -0.1, 0.76);
+  mottle(p, rnd, 30, 1.1, 1.2, 2.6, hx - 22, hy - 16, kx + 12, 170);
+  mottle(p, rnd, 26, 0.86, 1.2, 2.6, hx - 22, hy - 16, kx + 12, 170);
   scaly(p, 6, 0.9, 2);
   tint(p, 1.13, (m) => { for (let i = 0; i < 7; i++) { const u = i / 7, x = ax + (tx - ax) * u, y = ay + (ty - ay) * u; m.L(x + 0.5, y - 1, x + 6.5, y + 1.6, M, 0.5); } });   // big scutes down the front of the foot
+  tint(p, 1.1, (m) => { for (let i = 1; i < 7; i++) { const [x, y] = along(kx, ky, ax, ay, i / 7, -7.5 + i * 0.5); m.L(x, y - 1.2, x + 4, y + 1.2, M, 0.5); } });               // and smaller ones down the shin
   rim(p, [[3, 1.16], [7, 1.07]], [[3, 0.72], [8, 0.87]]);
   tint(p, 0.88, (m) => { m.P([[hx - 31, hy - 8], [hx - 19, hy - 4], [kx - 5, ky + 3], [kx - 15, ky + 11]], M); m.P([[kx - 15, ky + 8], [kx - 8, ky + 8], [ax - 1, ay - 2], [ax - 8, ay + 2]], M); });   // shadowed back of the leg
   tint(p, 1.07, (m) => m.E(hx + 12, hy + 4, 13, 9, M));
-  tint(p, 0.78, (m) => { m.L(kx - 12, ky - 2, kx - 2, ky + 8, M, 0.5); m.L(kx - 16, ky + 4, kx - 9, ky + 13, M, 0.5); m.L(ax - 5, ay - 4, ax + 4, ay + 2, M, 0.5); });
+  tint(p, 0.78, (m) => { m.L(kx - 12, ky - 2, kx - 2, ky + 8, M, 0.5); m.L(kx - 16, ky + 4, kx - 9, ky + 13, M, 0.5); m.L(ax - 5, ay - 4, ax + 4, ay + 2, M, 0.5); m.L(ax - 6, ay - 0.5, ax + 3, ay + 5, M, 0.5); });
   p.outline(INK);
   unink(p, hy - 3);
   out.stamp(p);
@@ -598,29 +753,35 @@ function rexLeg(hip, knee, ankle, toe, far) {
   out.stamp(hal.outline(INK));
   return out;
 }
-function rexArm(sx, sy, far) {
+/** A small two-fingered arm. curl (0..1) lifts the forearm a little: a twitch. */
+function rexArm(sx, sy, far, curl = 0) {
   const C = REX, p = new Lay(240, 176), col = (c) => (far ? sh(c, 0.66) : c);
-  const ex = sx - 3.5, ey = sy + 10, wx = ex + 8, wy = ey + 5.5;
+  const ex = sx - 3.5, ey = sy + 10, R = (pts) => rot(pts.map(([x, y]) => [ex + x, ey + y]), ex, ey, -0.34 * curl);
+  const [[wx, wy], [ax, ay], [bx, by], [cx, cy]] = R([[8, 5.5], [12, 4.9], [8, 6.1], [11, 8.9]]);
   tube(p, [[sx, sy, 4.6], [ex, ey, 3.3]], col(C.base));
   tube(p, [[ex, ey, 3.3], [wx, wy, 2.3]], col(C.base));
-  tube(p, [[wx, wy, 2], [wx + 4, wy - 0.6, 1.1]], col(C.base));
-  tube(p, [[wx, wy + 0.6, 2], [wx + 3, wy + 3.4, 1.1]], col(C.base));
+  tube(p, [[wx, wy, 2], [ax, ay, 1.1]], col(C.base));
+  tube(p, [[bx, by, 2], [cx, cy, 1.1]], col(C.base));
   band(p, col(C.bellyD), 0.25, 1.5, false);
   scaly(p, 4, 0.9);
+  tint(p, 0.78, (m) => { for (const u of [0.3, 0.62]) { const [x0, y0] = along(sx, sy, ex, ey, u, -4.5), [x1, y1] = along(sx, sy, ex, ey, u + 0.14, 1); m.L(x0, y0, x1, y1, M, 0.8); } });   // the back's dark bars carry on down the arm
+  tint(p, 0.8, (m) => m.L(ex - 2.6, ey - 1.4, ex + 1.6, ey + 2.4, M, 0.5));                                                                                                             // elbow crease
   rim(p, [[2, 1.18]], [[2, 0.76]]);
-  p.P([[wx + 4, wy - 1.8], [wx + 6.8, wy + 0.8], [wx + 4, wy + 0.4]], col(C.claw));
-  p.P([[wx + 3, wy + 2.4], [wx + 5.2, wy + 5.6], [wx + 2.2, wy + 4.4]], col(C.claw));
+  p.P(R([[12, 3.7], [14.8, 6.3], [12, 5.9]]), col(C.claw));
+  p.P(R([[11, 7.9], [13.2, 11.1], [10.2, 9.9]]), col(C.claw));
   p.outline(INK);
   return unink(p, sy - 1);
 }
-function rexBody(f) {
-  const br = f ? 0.5 : 0;
+let rexLegParts;
+function rexBody(i) {
+  const t = i / REX_N, br = 0.5 - 0.5 * Math.cos(TAU * t), arm = snap(br * 0.5);
+  rexLegParts = rexLegParts || [rexLeg([126, 84], [166, 114], [150, 148], [161, 168], true), rexLeg([113, 84], [147, 120], [125, 151], [137, 168], false)];
   return frame(240, 176, [
-    rexLeg([126, 84], [166, 114], [150, 148], [161, 168], true),
-    rexArm(188, 91 + br, true),
-    rexTorso(f, false),
-    rexLeg([113, 84], [147, 120], [125, 151], [137, 168], false),
-    rexArm(181, 93 + br, false),
+    rexLegParts[0],
+    rexArm(188, 91 + arm, true, [0.3, 0.8, 0.3, 0, 0, 0][i]),
+    rexTorso(br, 1.6 * Math.sin(TAU * (t + 1 / 12)), false),
+    rexLegParts[1],
+    rexArm(181, 93 + arm, false, [0, 0, 0, 0.5, 1, 0.4][i]),
   ]);
 }
 
@@ -754,24 +915,23 @@ function rexHead(kind, torso) {
 }
 
 // ---------------------------------------------------------------- the list of pictures
-const four = (fn) => () => [0, 1, 2, 3].map(fn);
 export const DINO_FRAMES = {
-  raptor: four(raptor),
-  trike: four(trike),
-  anky: four(anky),
-  ptero: () => [0, 1, 2].map(ptero),
-  bronto: () => [0, 1].map(bronto),
-  trex_body: () => [0, 1].map(rexBody),
-  trex_head: () => { const neck = rexTorso(0, true); return [0, 1, 2, 3].map((k) => rexHead(k, neck)); },
+  raptor: cycle(RAPTOR_N, raptor),
+  trike: cycle(TRIKE_N, trike),
+  anky: cycle(ANKY_N, anky),
+  ptero: cycle(PTERO_N, ptero),
+  bronto: cycle(BRONTO_N, bronto),
+  trex_body: cycle(REX_N, rexBody),
+  trex_head: () => { const neck = rexTorso(0, 0, true); return [0, 1, 2, 3].map((k) => rexHead(k, neck)); },
 };
 
 export function makeDinoArt(scene) {
   for (const key of Object.keys(DINO_FRAMES)) sheet(scene, key, DINO_FRAMES[key]());
   const a = (key, tex, n, rate, more = {}) => scene.anims.create({ key, frames: Array.from({ length: n }, (_, frame) => ({ key: tex, frame })), frameRate: rate, repeat: -1, ...more });
-  a('raptor_walk', 'raptor', 4, 10);
-  a('trike_walk', 'trike', 4, 6);
-  a('anky_walk', 'anky', 4, 5);
-  a('ptero_fly', 'ptero', 3, 6, { yoyo: true });
-  a('bronto_chew', 'bronto', 2, 2);
-  a('trex_breathe', 'trex_body', 2, 2);
+  a('raptor_walk', 'raptor', RAPTOR_N, 14);
+  a('trike_walk', 'trike', TRIKE_N, 9);
+  a('anky_walk', 'anky', ANKY_N, 8);
+  a('ptero_fly', 'ptero', PTERO_N, 9);
+  a('bronto_chew', 'bronto', BRONTO_N, 5);
+  a('trex_breathe', 'trex_body', REX_N, 5);
 }

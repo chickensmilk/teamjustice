@@ -42,6 +42,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     this.facing = 1; this.holdT = 0; this.jumping = false; this.coyote = 0; this.buffer = 0; this.cool = 0; this.cast = 0; this.stun = 0; this.invuln = 0;
     this.safe = { x, y }; this.safeTick = 0; this.frozen = false;
     this.gmode = 'down'; this.g = 1;
+    this.fly = 0; this.charging = false; // the second game's tricks: flying on a jet of power, charging the team wave
     this.form = null; this.formSpr = null; this.bird = 0; this.birdAir = 0; this.carrier = null; this.airBoost = true; this.lifted = false;
     this.setHero(heroId);
   }
@@ -55,7 +56,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     const g = this.g, float = this.gmode === 'float';
     if (this.invuln > 0) { this.invuln -= dt; this.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 14) % 2 ? 0.35 : 1); }
     if (this.carried()) return;
-    if (this.frozen) { b.setVelocityX(0); this.play(id + '_idle', true); return; }
+    if (this.frozen) { if (this.fly > 0) { this.fly = 0; b.allowGravity = true; } this.charging = false; b.setVelocityX(0); this.play(id + '_idle', true); return; }
     if (this.stun > 0) { this.stun -= dt; this.play(id + '_hurt', true); return; }
     this.cool -= dt; this.cast -= dt;
 
@@ -97,12 +98,18 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
       }
     }
 
-    if (pad.powerJust() && this.cool <= 0) { this.cool = 0.28; this.cast = 0.18; sc.usePower(this); }
-    if (pad.swapJust()) sc.swapHero(this);
+    if (sc.heroButtons) sc.heroButtons(this, dt); // the second game: buttons can be held and combined
+    else {
+      if (pad.powerJust() && this.cool <= 0) { this.cool = 0.28; this.cast = 0.18; sc.usePower(this); }
+      if (pad.swapJust()) sc.swapHero(this);
+    }
     if (pad.itemJust() && sc.useItem) sc.useItem(this); // the second game: a gadget in the pocket
     if (pad.downJust()) sc.interact(this);
 
+    const has = (a) => sc.anims.exists(id + a);
     if (this.form) this.showForm();
+    else if (this.charging) this.play(id + (has('_charge') ? '_charge' : '_cast'), true);
+    else if (this.fly > 0) this.play(id + (has('_fly') ? '_fly' : '_jump'), true);
     else if (this.cast > 0) this.play(id + '_cast', true);
     else if (!this.onFloor) this.play(id + (b.velocity.y * g < 0 ? '_jump' : '_fall'), true);
     else if (Math.abs(b.velocity.x) > 12 && !(b.velocity.x > 0 ? b.blocked.right : b.blocked.left)) this.play(id + '_walk', true); // pushing on a wall is not running
@@ -118,7 +125,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     setGravity(this, this.scene.gravAt(this.x), SHAPE);
     if (this.invuln > 0) { this.invuln -= dt; this.setAlpha(this.invuln > 0 && Math.floor(this.invuln * 14) % 2 ? 0.35 : 1); }
     pad.jumpJust(); pad.powerJust(); pad.swapJust(); pad.downJust(); pad.itemJust(); // forget buttons pressed meanwhile
-    this.buffer = 0; this.jumping = false; this.holdT = 0; this.carrier = null; this.bird = 0;
+    this.buffer = 0; this.jumping = false; this.holdT = 0; this.carrier = null; this.bird = 0; this.fly = 0; this.charging = false;
     if (this.form) this.showForm();
     if (this.lifted) return; // a story moment is moving this hero
     b.allowGravity = true;
@@ -171,11 +178,11 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
   }
 
   knock(fromX) {
-    this.stun = 0.32; this.invuln = 1.7; this.bird = 0;
+    this.stun = 0.32; this.invuln = 1.7; this.bird = 0; this.fly = 0; this.charging = false; this.body.allowGravity = true;
     this.body.setVelocity(this.x < fromX ? -140 : 140, -210 * this.g);
   }
   place(x, y) {
-    this.bird = 0; this.carrier = null; this.body.allowGravity = true;
+    this.bird = 0; this.fly = 0; this.carrier = null; this.body.allowGravity = true;
     setGravity(this, this.scene.gravAt(x), SHAPE); // turn the right way up for that spot before standing there
     this.setPosition(x, y); this.body.reset(x, y); this.safe = { x, y };
   }
