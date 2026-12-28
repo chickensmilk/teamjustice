@@ -579,110 +579,105 @@ function gking(f) {
 }
 
 // ================================================================ Time Terry
-const TE = '#1f9390', TEL = '#52d0c2', TED = '#146670', TEK = '#0c4350';
-const PU = '#7a3fc0', PUL = '#ac7cf0', PUD = '#52278c';
-const FACE = '#f4d2aa', FACED = '#d8a67c', CREAM = '#fff4dc';
-const MUS = '#f08a2a', MUSD = '#b8581a';
+const TE = '#1f9390', TEL = '#52d0c2', TED = '#146670', TEK = '#0c4350', TEG = '#c4fff2';
+const CREAM = '#fff4dc';
+const SH = '#3a2c66', DIAL = '#101828', HORN = '#6a46b0', HORND = '#44287c';
+const TEYE = '#ff2e4e', TEYEL = '#ffd6dc', CLAW = '#e4dcf8';
 
-/** A tiny clock face (ha, ma: where the two hands point). */
-function clockface(p, cx, cy, r, ha, ma, rimc = GDD) {
-  p.E(cx, cy, r + 0.5, r + 0.5, rimc); p.E(cx, cy, r, r, CREAM);
-  p.L(cx, cy, cx + Math.cos(ma) * r * 0.8, cy + Math.sin(ma) * r * 0.8, '#c2302a', 0.5);
-  p.L(cx, cy, cx + Math.cos(ha) * r * 0.5, cy + Math.sin(ha) * r * 0.5, INK, 0.5);
-  return p;
+/** A hand of smoke with three sharp claws pointing along angle a. */
+function claws(q, x, y, a, glow) {
+  q.E(x, y, 1.4, 1.4, SH);
+  [-0.6, 0, 0.6].forEach((d) => q.L(x + Math.cos(a + d), y + Math.sin(a + d), x + Math.cos(a + d) * 3.2, y + Math.sin(a + d) * 3.2, glow ? TEG : CLAW, 0.5));
 }
 
-/** TIME TERRY, the time wizard. 0-3 idle (sand runs, robe sways), 4-5 casting. */
+/** TIME TERRY, the time eater. Not a person and not a gremlin: a cracked clock for a head, horns, burning eyes,
+ *  an hourglass for a chest and a tail of smoke where legs would be. 0-3 idle (he hovers, the sand runs), 4-5 casting. */
 function terry(f) {
   const p = new HPX(32, 48), cast = f >= 4, k = f % 4;
-  const X = 13, s = cast ? (f === 4 ? 1.2 : 1.8) : [0, 0.5, 0, -0.5][f];
-  const lift = cast ? 1.5 : 0, SX = cast ? 24 : 24.5, hc = SX + 0.25, hy = 8.2 - lift;
-  const SAND = cast ? '#fffbe0' : '#ffcf5a', GLS = cast ? '#e8fbff' : '#bfe6ff';
-  // staff with the hourglass on top
-  layer(p, (q) => { q.R(SX - 0.5, 13 - lift, 1.5, 34, WS); q.R(SX - 0.5, 13 - lift, 0.5, 34, WL); q.R(SX - 1, 19.5 - lift, 2.5, 1, GD); q.R(SX - 1, 45.5 - lift, 2.5, 1.5, GDD); });
+  const X = 15, s = cast ? (f === 4 ? 1 : 1.6) : [0, 0.5, 0, -0.5][k];
+  const by = cast ? -1.5 : [0, -0.5, -1, -0.5][k]; // he hovers
+  const hx = X + 0.5, hy = 13 + by, cy = 27 + by, fx = hx + 0.8;
+  const SAND = cast ? '#f2fffb' : TEL, GLS = cast ? '#2f5868' : '#1e3048';
+  // ragged cloak of shadow
   layer(p, (q) => {
-    q.R(hc - 3.75, hy - 5.6, 7.5, 1.4, GD); q.R(hc - 3.75, hy + 4.2, 7.5, 1.4, GD); q.R(hc - 3.75, hy - 5.6, 7.5, 0.5, GDL); q.R(hc - 3.75, hy + 5.1, 7.5, 0.5, GDD);
-    q.R(hc - 3.25, hy - 4.2, 0.75, 8.4, GDD); q.R(hc + 2.5, hy - 4.2, 0.75, 8.4, GDD);
-    q.P([[hc - 2.4, hy - 4.2], [hc + 2.4, hy - 4.2], [hc + 0.4, hy], [hc - 0.4, hy]], GLS); q.P([[hc - 0.4, hy], [hc + 0.4, hy], [hc + 2.4, hy + 4.2], [hc - 2.4, hy + 4.2]], GLS);
-    inside(q, [GLS], (m) => { m.R(hc - 3, hy - 2.8 + (k % 2) * 0.5, 6, 3, SAND); m.P([[hc - 2.6, hy + 4.4], [hc, hy + 2 - (k % 2) * 0.5], [hc + 2.6, hy + 4.4]], SAND); });
-    for (let i = 0; i < 5; i++) if ((i + k) % 2 === 0) q.R(hc - 0.25, hy + i * 0.5, 0.5, 0.5, SAND);
-    q.L(hc - 1.8, hy - 3.8, hc - 1, hy - 2.2, WHITE, 0.5); q.L(hc - 1.6, hy + 2.6, hc - 2, hy + 3.6, WHITE, 0.5);
+    const b = 44 + by;
+    q.P([[X - 5, cy - 6], [X + 5, cy - 6], [X + 9 + s, cy + 4], [X + 9 + s, b - 2], [X + 7 + s, b - 5.5], [X + 5 + s, b], [X + 2.5 + s * 0.5, b - 5], [X, b + 1], [X - 2.5 - s * 0.5, b - 5], [X - 5 - s, b], [X - 7 - s, b - 5.5], [X - 9 - s, b - 2], [X - 9 - s, cy + 4]], CAPED);
+    lit(q, 1.3, (m) => m.P([[X - 5, cy - 6], [X - 3.6, cy - 6], [X - 7.4 - s, b], [X - 9 - s, b]], WHITE), [CAPED]);
+    lit(q, 0.72, (m) => m.P([[X + 3.6, cy - 6], [X + 5, cy - 6], [X + 9 + s, b], [X + 6.6 + s, b]], WHITE), [CAPED]);
   });
-  // shoes with curly toes
+  // a tail of smoke where legs would be, dropping grains of time
   layer(p, (q) => {
-    q.P([[X - 4.5, 45.2], [X - 0.5, 45.2], [X - 0.5, 46.8], [X - 4.5, 46.8]], '#2a2040'); q.P([[X + 0.5, 45.2], [X + 5, 45.2], [X + 7.6, 44.4], [X + 7.4, 46.8], [X + 0.5, 46.8]], '#2a2040');
-    q.E(X + 7.8, 44, 0.8, 0.8, GD); q.R(X + 1, 45.2, 4, 0.5, '#4a3a70');
+    tube(q, [X, cy + 12], [X + 4 + s, cy + 17], [X - 3 - s, 47], 3.4, 0.3, SH);
+    lit(q, 1.3, (m) => tube(m, [X - 1.4, cy + 12], [X + 2.6 + s, cy + 17], [X - 3.4 - s, 46.6], 0.6, 0.2, WHITE), [SH]);
   });
+  [[X + 4, cy + 18.5], [X - 1, cy + 16.5], [X + 1.5, 46]].forEach(([x, y], i) => { if ((i + k) % 2 === 0) p.D(x + s, Math.min(y, 47), TEL); });
   // back arm
-  if (cast) {
-    layer(p, (q) => { q.P([[X - 4.6, 23], [X - 2.4, 25], [X - 6.8, 17.8], [X - 8.8, 16.6]], TE); q.P([[X - 9.2, 17], [X - 6.6, 18.2], [X - 6, 16.8], [X - 8.6, 15.6]], PU); lit(q, 1.25, (m) => m.L(X - 4.6, 23.4, X - 8.4, 17.2, WHITE, 0.5), [TE]); });
-    layer(p, (q) => { q.E(X - 8.4, 14.4, 1.5, 1.5, FACE); q.L(X - 9.4, 13.4, X - 10, 12.2, FACE, 0.5); q.L(X - 8.4, 13, X - 8.4, 11.6, FACE, 0.5); q.L(X - 7.4, 13.4, X - 6.8, 12.2, FACE, 0.5); });
-  } else {
-    const swing = [0, 0.6, 0, -0.6][k];
-    layer(p, (q) => { q.P([[X - 4.4, 22.8], [X - 2.6, 24.2], [X - 5, 31.6], [X - 7.4, 30.8]], TE); q.P([[X - 7.6, 30.4], [X - 4.8, 31.4], [X - 5.2, 32.8], [X - 7.8, 31.8]], PU); lit(q, 1.25, (m) => m.L(X - 4.6, 23.4, X - 7, 30.6, WHITE, 0.5), [TE]); });
-    p.L(X - 6.6, 33, X - 6.6 + swing, 36, GD, 0.5);
-    layer(p, (q) => { clockface(q, X - 6.6 + swing * 1.3, 37.6, 1.3, -2.2, -0.4, GD); q.R(X - 7 + swing * 1.3, 35.4, 1, 0.8, GD); });
-    layer(p, (q) => q.E(X - 6.5, 32.8, 1.3, 1.3, FACE));
+  layer(p, (q) => {
+    if (cast) { tube(q, [X - 5, cy - 3.5], [X - 9.5, cy - 4], [X - 10.5, cy - 10.5], 1.3, 0.9, SH); claws(q, X - 10.5, cy - 11, -Math.PI / 2 - 0.25, true); }
+    else { const w = [0, 0.5, 0, -0.5][k]; tube(q, [X - 5, cy - 3.5], [X - 10, cy - 1], [X - 9.5 + w, cy + 5.5], 1.3, 0.9, SH); claws(q, X - 9.5 + w, cy + 6, Math.PI / 2 + 0.2, false); }
+  });
+  // the hourglass chest: dark glass with glowing sand running through it
+  layer(p, (q) => {
+    q.E(X, cy, 6, 5, GLS); q.P([[X - 3.4, cy + 3.4], [X + 3.4, cy + 3.4], [X + 1, cy + 6.4], [X - 1, cy + 6.4]], GLS);
+    q.P([[X - 1, cy + 6.4], [X + 1, cy + 6.4], [X + 3, cy + 8.4], [X - 3, cy + 8.4]], GLS); q.E(X, cy + 10.8, 5, 4.2, GLS);
+    inside(q, [GLS], (m) => { m.R(X - 7, cy + 0.4 + (k % 2) * 0.5, 14, 7, SAND); m.P([[X - 5.5, cy + 15.2], [X, cy + 10.4 - (k % 2) * 0.5], [X + 5.5, cy + 15.2]], SAND); });
+    lit(q, 0.75, (m) => { m.E(X, cy, 6, 5, WHITE); m.E(X - 1.4, cy - 1.2, 6, 5, null); });
+    lit(q, 0.75, (m) => { m.E(X, cy + 10.8, 5, 4.2, WHITE); m.E(X - 1.2, cy + 9.8, 5, 4.2, null); });
+    q.L(X - 4, cy - 2.4, X - 2.6, cy - 3.6, WHITE, 0.5); q.L(X - 3.4, cy + 9.6, X - 2.6, cy + 8.8, WHITE, 0.5);
+    // spiked bands of tarnished metal
+    q.R(X - 5.5, cy - 5.6, 11, 1.6, TED); q.R(X - 5.5, cy - 5.6, 11, 0.5, TEL);
+    q.R(X - 2, cy + 5.6, 4, 1.6, TED); q.R(X - 2, cy + 5.6, 4, 0.5, TEL);
+    q.P([[X - 5.5, cy - 5.6], [X - 9.5, cy - 8.6], [X - 5.5, cy - 2.8]], TED); q.P([[X + 5.5, cy - 5.6], [X + 9.5, cy - 8.6], [X + 5.5, cy - 2.8]], TEK);
+    q.L(X - 5.6, cy - 5.4, X - 9, cy - 8.2, TEL, 0.5);
+  });
+  // front arm; when he is not casting, a little broken clock spins over his claws
+  layer(p, (q) => {
+    if (cast) { tube(q, [X + 5, cy - 3.5], [X + 9.5, cy - 4], [X + 11, cy - 10], 1.3, 0.9, SH); claws(q, X + 11, cy - 10.5, -Math.PI / 2 + 0.25, true); }
+    else { tube(q, [X + 5, cy - 3.5], [X + 9, cy - 0.5], [X + 11.5, cy - 2.5], 1.3, 0.9, SH); claws(q, X + 11.8, cy - 3, -Math.PI / 2 + 0.3, false); }
+  });
+  if (!cast) {
+    layer(p, (q) => {
+      const ox = X + 12.4, oy = cy - 9.8 + [0, 0.5, 0, -0.5][(k + 1) % 4], a = k * (TAU / 4);
+      q.E(ox, oy, 2.3, 2.3, TED); q.E(ox, oy, 1.7, 1.7, DIAL);
+      q.L(ox, oy, ox + Math.cos(a) * 1.5, oy + Math.sin(a) * 1.5, TEG, 0.5); q.L(ox, oy, ox + Math.cos(a * 3 + 1), oy + Math.sin(a * 3 + 1), TEYE, 0.5);
+    });
   }
-  // long coat, open down the front over a purple robe, with little clocks all over it
+  // horns
   layer(p, (q) => {
-    const hl = X - 6.4 - s, hr = X + 7 + s;
-    q.P([[X - 3.8, 22.4], [X + 4.4, 22.4], [hr, 45.6], [hl, 45.6]], TE);
-    lit(q, 0.76, (m) => m.P([[X + 2.8, 22], [X + 4.6, 22], [hr + 0.5, 46], [hr - 3, 46]], WHITE), [TE]);
-    lit(q, 1.28, (m) => m.P([[X - 4, 22], [X - 2.8, 22], [hl + 1.8, 46], [hl - 0.5, 46]], WHITE), [TE]);
-    onto(q, (m) => { m.R(0, 43.2, 32, 1.2, GD); m.R(0, 44.4, 32, 0.5, GDD); });
-    q.P([[X - 0.9, 23.4], [X + 1.5, 23.4], [X + 3.2 + s * 0.4, 45.6], [X - 2.6 - s * 0.4, 45.6]], PU);
-    lit(q, 0.78, (m) => m.P([[X + 0.6, 23.4], [X + 1.5, 23.4], [X + 3.2 + s * 0.4, 45.6], [X + 1.4, 45.6]], WHITE), [PU]);
-    q.L(X - 0.9, 23.4, X - 2.6 - s * 0.4, 45.6, TEL, 0.5); q.L(X + 1.5, 23.4, X + 3.2 + s * 0.4, 45.6, TEK, 0.5);
-    [27.4, 31.4, 35.4, 39.4].forEach((y) => { q.R(X, y, 1, 1, GD); q.D(X, y, GDL); });
-    [[X - 2.9, 27.8, -1, 1.2], [X - 4 - s * 0.3, 34.2, 2.4, -1.6], [X - 4.3 - s * 0.6, 40.2, 0.4, 3.2], [X + 4.3, 30.6, -2.6, 0.2], [X + 5.3 + s * 0.5, 38.6, 1.4, -2]].forEach(([x, y, ha, ma]) => clockface(q, x, y, 1, ha, ma, TEK));
+    tube(q, [hx - 4, hy - 4.4], [hx - 8.5, hy - 6], [hx - 6.6, hy - 10.4], 1.5, 0.3, HORN);
+    tube(q, [hx + 4, hy - 4.4], [hx + 8.5, hy - 6], [hx + 6.6, hy - 10.4], 1.5, 0.3, HORND);
+    lit(q, 1.35, (m) => tube(m, [hx - 4.4, hy - 4.8], [hx - 8.6, hy - 6.6], [hx - 6.8, hy - 10.2], 0.5, 0.2, WHITE), [HORN]);
+    lit(q, 1.3, (m) => tube(m, [hx + 3.6, hy - 4.8], [hx + 7.8, hy - 6.6], [hx + 6.2, hy - 10.2], 0.5, 0.2, WHITE), [HORND]);
   });
-  // front arm, holding the staff
+  // the head: a cracked clock with nothing kind in it
+  layer(p, (q) => {
+    q.E(hx, hy, 6.5, 6.5, TED); q.E(hx, hy, 5.3, 5.3, DIAL);
+    lit(q, 1.5, (m) => arc(m, hx, hy, 5.9, Math.PI * 0.9, Math.PI * 1.6, WHITE, 0.5), [TED]);
+    lit(q, 0.7, (m) => arc(m, hx, hy, 5.9, -0.2, Math.PI * 0.6, WHITE, 0.5), [TED]);
+    for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; q.D(hx + Math.cos(a) * 4.5, hy + Math.sin(a) * 4.5, i % 3 === 0 ? TEG : TE); }
+  });
+  p.L(hx - 0.6, hy - 5.2, hx + 0.4, hy - 3.8, STL, 0.5); p.L(hx + 0.4, hy - 3.8, hx - 0.4, hy - 2.6, STL, 0.5);
+  // slanted burning eyes
+  const EY = cast ? TEYEL : TEYE;
+  p.P([[fx - 3.6, hy - 2.8], [fx - 0.8, hy - 1], [fx - 1, hy + 0.4], [fx - 3.4, hy - 0.8]], EY);
+  p.P([[fx + 3.6, hy - 2.8], [fx + 0.8, hy - 1], [fx + 1, hy + 0.4], [fx + 3.4, hy - 0.8]], EY);
+  if (cast) { p.L(fx - 3.6, hy - 2.8, fx - 0.8, hy - 1, TEYE, 0.5); p.L(fx + 3.6, hy - 2.8, fx + 0.8, hy - 1, TEYE, 0.5); }
+  else { p.D(fx - 2, hy - 1, TEYEL); p.D(fx + 2, hy - 1, TEYEL); }
+  // a jagged grin of light
+  const mw = 3.4, my = hy + 2.2, gy = (i) => my + (i % 2 ? 1.2 : 0) + (1 - Math.abs(i - 3) / 3) * 0.8, gx = (i) => fx - mw + (i * mw * 2) / 6;
   if (cast) {
-    layer(p, (q) => { q.P([[X + 3, 23.4], [X + 5, 25.4], [SX - 0.2, 20.6], [SX - 1.8, 17.6]], TE); q.P([[SX - 2.6, 19], [SX - 0.4, 22], [SX + 0.8, 20.6], [SX - 1.4, 17.6]], PU); lit(q, 0.78, (m) => m.L(X + 5, 25, SX - 0.6, 21, WHITE, 0.5), [TE]); });
-    layer(p, (q) => q.E(hc, 18.8, 1.6, 1.6, FACE));
+    const top = [], bot = [];
+    for (let i = 0; i <= 6; i++) { top.push([gx(i), gy(i) - 0.6]); bot.unshift([gx(i), gy(i) + (i === 0 || i === 6 ? 0 : 1.1)]); }
+    p.P([...top, ...bot], TEG);
   } else {
-    layer(p, (q) => { q.P([[X + 3.4, 22.6], [X + 5, 22.8], [SX - 0.6, 25.8], [SX - 0.8, 28.8], [X + 3.2, 26.4]], TE); q.P([[SX - 2.6, 25], [SX - 0.6, 25.8], [SX - 0.8, 28.8], [SX - 2.8, 28]], PU); lit(q, 0.78, (m) => m.L(X + 3.6, 26.2, SX - 2.8, 27.8, WHITE, 0.5), [TE]); });
-    layer(p, (q) => q.E(hc, 27.2, 1.6, 1.6, FACE));
+    for (let i = 0; i < 6; i++) p.L(gx(i), gy(i), gx(i + 1), gy(i + 1), TEL, 0.5);
   }
-  // collar
-  layer(p, (q) => { q.P([[X - 4.2, 23.6], [X - 1.8, 20.4], [X + 0.3, 24]], PU); q.P([[X + 4.8, 23.6], [X + 2.6, 20.4], [X + 0.3, 24]], PUD); q.L(X - 4, 23.4, X - 1.8, 20.6, PUL, 0.5); });
-  // head
-  layer(p, (q) => {
-    q.E(X + 0.5, 18.2, 3.7, 4, FACE); q.E(X - 3.1, 18.6, 0.9, 1.2, FACE);
-    q.P([[X + 2.8, 17.6], [X + 6, 19.4], [X + 2.8, 20]], FACE);
-    round(q, X + 0.5, 18.2, 3.7, 4, FACE, 0.86, 1.2); lit(q, 0.84, (m) => m.P([[X + 2.8, 19], [X + 6, 19.4], [X + 2.8, 20]], WHITE));
-  });
-  p.R(X - 1.4, 17.2, 1, 1, INK); p.L(X - 2.6, cast ? 15.2 : 15.8, X - 0.4, cast ? 15.4 : 16.2, MUSD, 0.5);
-  clockface(p, X + 2.3, 17, 1.1, -2.4, 0.2, GD);
-  [[X + 3.6, 18.2], [X + 4.4, 19.6], [X + 4.4, 21], [X + 3.8, 22.2]].forEach(([x, y]) => p.D(x, y, GD));
-  if (cast) { p.R(X - 0.6, 21, 3, 1, INK); p.R(X - 0.4, 21, 2.6, 0.5, WHITE); }
-  // curly moustache and a pointed little beard
-  layer(p, (q) => {
-    tube(q, [X + 1.4, 20.2], [X - 2, 21.6], [X - 4.4, 19.6], 0.7, 0.3, MUS); q.L(X - 4.4, 19.6, X - 4.8, 18.2, MUS, 0.5);
-    tube(q, [X + 1.4, 20.2], [X + 5, 21.8], [X + 7.2, 19.8], 0.7, 0.3, MUS); q.L(X + 7.2, 19.8, X + 7.6, 18.4, MUS, 0.5);
-    q.P([[X - 0.2, 22.2], [X + 1.8, 22.2], [X + 0.8, 24.4]], MUS);
-    lit(q, 0.78, (m) => m.R(0, 21, 32, 4, WHITE));
-  });
-  // the hat: a little clock tower
-  layer(p, (q) => {
-    q.P([[X - 3.4, 13.4], [X + 4.4, 13.4], [X + 3.8, 5.6], [X - 2.8, 5.6]], PU);
-    lit(q, 0.76, (m) => m.R(X + 2.4, 5, 3, 9, WHITE), [PU]); lit(q, 1.25, (m) => m.R(X - 3.5, 5, 1.4, 9, WHITE), [PU]);
-    q.R(X - 3.4, 12, 7.8, 1.4, GD); q.R(X - 3.4, 12, 7.8, 0.5, GDL); q.R(X + 3, 12.5, 1.4, 0.9, GDD);
-    q.R(X - 5.4, 13.4, 12, 1.5, PUD); q.R(X - 5.4, 13.4, 12, 0.5, PU);
-    q.P([[X - 4.6, 5.8], [X + 0.5, 1.4], [X + 5.6, 5.8]], TE);
-    lit(q, 1.3, (m) => m.P([[X - 4.6, 5.8], [X + 0.5, 1.4], [X - 0.4, 5.8]], WHITE), [TE]); lit(q, 0.78, (m) => m.P([[X + 2.4, 5.8], [X + 0.5, 1.4], [X + 5.6, 5.8]], WHITE), [TE]);
-    q.R(X - 4.6, 5.3, 10.2, 0.5, TEK);
-    clockface(q, X + 0.5, 8.9, 2.1, -0.9, -Math.PI / 2 + k * 0.5, GD);
-    q.E(X + 0.5, 1.5, 0.9, 0.9, GD);
-  });
   fin(p);
   if (cast) {
-    // the hourglass blazes
-    const R = f === 4 ? 6 : 7;
-    behind(p, (q) => { q.R(hc - 3.75, hy - 5.6, 7.5, 11.2, WHITE); ol(q, '#fff7c0', f === 4 ? 2 : 3); ol(q, '#ffe98a', 1); ol(q, '#8feaff', f === 4 ? 1 : 2); });
-    for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8 + (f === 5 ? TAU / 16 : 0), r0 = R + 0.5, r1 = R + (i % 2 ? 1.5 : 2.5); behind(p, (q) => q.L(hc + Math.cos(a) * r0 * 0.8, hy + Math.sin(a) * r0, hc + Math.cos(a) * r1 * 0.8, hy + Math.sin(a) * r1, i % 2 ? '#8feaff' : '#fff7c0', 0.5)); }
-    glint(p, X - 9 + (f === 5 ? 1 : 0), 9.6 + (f === 5 ? -1 : 0), 1.5, '#8feaff'); p.D(X - 11, 14, WHITE); p.D(X - 6, 10.5 + (f === 5 ? 1 : 0), '#fff3a0'); glint(p, hc + (f === 5 ? -1 : 1), hy, 1, WHITE);
+    // the clock blazes
+    behind(p, (q) => { q.E(hx, hy, 6.5, 6.5, WHITE); ol(q, TEG, f === 4 ? 2 : 3); ol(q, TEL, f === 4 ? 1 : 2); });
+    glint(p, X - 11 + (f === 5 ? 0.5 : 0), cy - 15.5, 1.5, TEG); glint(p, X + 11.5, cy - 15 - (f === 5 ? 0.5 : 0), 1.5, TEG);
+    p.D(X - 13.5, cy - 9, WHITE); p.D(X + 14.5, cy - 8, '#fff3a0');
   }
   return p;
 }
