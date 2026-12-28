@@ -7,7 +7,7 @@ import { HD } from '../gfx/px.js';
 import { LEVELS } from '../level/levels.js';
 import { GameOver } from '../scenes/GameOver.js';
 import { Pause } from '../scenes/Pause.js';
-import { W, H, FONT } from '../game/ui.js';
+import { W, H, FONT_CSS } from '../game/ui.js';
 import { initTouch } from '../game/touch.js';
 import { Boot2 } from './Boot2.js';
 import { Title2 } from './Title2.js';
@@ -20,7 +20,7 @@ Object.assign(LEVELS, { village: () => village(false), present: () => village(tr
 NINE.filter((id) => id !== 'electro').forEach((id) => { LEVELS['room_' + id] = () => room(id); });
 
 async function start() {
-  try { await document.fonts.load('8px ' + FONT); } catch (e) { /* the game still works with a fallback font */ }
+  try { await document.fonts.load(FONT_CSS); } catch (e) { /* the game still works with a fallback font */ }
   initTouch();
   hdSetup();
   window.__game = new Phaser.Game({

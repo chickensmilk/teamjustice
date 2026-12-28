@@ -7,6 +7,7 @@ import { Touch } from '../game/touch.js';
 
 export class Pause extends Phaser.Scene {
   constructor() { super('Pause'); }
+  init(d) { this.from = (d && d.from) || 'Play'; } // the scene that is standing still underneath
   create() {
     Touch.setPlay(false); Chip.duck(true);
     this.add.rectangle(0, 0, W, H, 0x05060f, 0.74).setOrigin(0);
@@ -28,12 +29,12 @@ export class Pause extends Phaser.Scene {
   resume() {
     if (this.done) return; this.done = true;
     Chip.sfx('select'); Touch.clear(); Touch.setPlay(true);
-    this.scene.resume('Play'); this.scene.stop();
+    this.scene.resume(this.from); this.scene.stop();
   }
   quit() {
     if (this.done) return; this.done = true;
     Chip.sfx('select'); saveGame();
-    this.scene.stop('Play'); this.scene.start('Title');
+    this.scene.stop(this.from); this.scene.start('Title');
   }
   update() {
     const J = Phaser.Input.Keyboard.JustDown, k = this.keys;

@@ -26,11 +26,20 @@ export function hdSetup() {
     return this;
   };
   const bounds = Base.setBounds;
-  Base.setBounds = function (x, y, w, h, center) { const d = half(this); return bounds.call(this, x + d.x, y + d.y, w, h, center); };
+  // (Phaser clamps as if the zoom grew out of the middle: the bounds move by half of what the zoom hides)
+  Base.setBounds = function (x, y, w, h, center) { return bounds.call(this, x + (this.width - this.width / this.zoomX) / 2, y + (this.height - this.height / this.zoomY) / 2, w, h, center); };
   Base.centerOn = function (x, y) { const h = half(this); this.midPoint.set(x, y); this.scrollX = x - h.x; this.scrollY = y - h.y; if (this.useBounds) { this.scrollX = this.clampX(this.scrollX); this.scrollY = this.clampY(this.scrollY); } return this; };
   const pre = Cam.preRender;
   Cam.preRender = function () {
+    // the smooth game: the picture slides by whole screen pixels (a quarter of a game unit), so tiles never show a seam.
+    // The camera itself keeps its exact place: it is put back before Phaser moves it again.
+    if (HD.smooth && this._exact && this.scrollX === this._exact.rx && this.scrollY === this._exact.ry) { this.scrollX = this._exact.x; this.scrollY = this._exact.y; }
     pre.call(this);
+    if (HD.smooth) {
+      const e = this._exact || (this._exact = {});
+      e.x = this.scrollX; e.y = this.scrollY;
+      e.rx = this.scrollX = Math.round(this.scrollX * S) / S; e.ry = this.scrollY = Math.round(this.scrollY * S) / S;
+    }
     const h = half(this);
     this.worldView.x = this.scrollX; this.worldView.y = this.scrollY; // what the camera really shows
     this.midPoint.set(this.scrollX + h.x, this.scrollY + h.y);
@@ -43,7 +52,7 @@ export function hdSetup() {
     const ctx = this.fillContext, canvas = this.fillCanvas;
     const fw = this.potWidth * k, fh = this.potHeight * k;
     canvas.width = fw; canvas.height = fh;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = HD.smooth;
     ctx.clearRect(0, 0, fw, fh);
     ctx.drawImage(src.image, frame.cutX * k, frame.cutY * k, frame.cutWidth * k, frame.cutHeight * k, 0, 0, fw, fh);
     this.fillPattern = this.renderer.canvasToTexture(canvas, this.fillPattern);

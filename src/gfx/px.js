@@ -146,7 +146,10 @@ export class PX {
 // (corners rounded, a soft light edge and dark edge added); art drawn at the new size (`hd: true` on the
 // picture) goes in as it is. The game still measures everything in the old units: a texture twice the size
 // is told to Phaser as its old size, and the camera zooms in by two (see src/hd.js).
-export const HD = { s: (typeof window !== 'undefined' && window.__TJ && window.__TJ.hd) || 1 };
+export const HD = { s: (typeof window !== 'undefined' && window.__TJ && window.__TJ.hd) || 1, smooth: !!(typeof window !== 'undefined' && window.__TJ && window.__TJ.smooth) };
+// The third game is sharper still (hd: 4) and draws its own smooth pictures (src/sky). Pixel art made by this
+// file never goes beyond twice the size: a texture may have any number of real pixels, Phaser only hears its size in game units.
+const old = () => Math.min(HD.s, 2);
 
 /** Double a picture, rounding the stair-steps (the "Scale2x" rule). */
 export function double(src) {
@@ -186,21 +189,22 @@ export function bevel(p) {
 /** A picture ready for the screen: as drawn at normal size; doubled, smoothed and shaded for the sharper game. */
 export function finish(px) { return HD.s === 1 || px.hd ? px : bevel(double(px)); }
 
-/** A canvas texture the game sees as w x h, however many pixels it really has. */
-function texture(scene, key, w, h) {
-  const s = HD.s, t = scene.textures.createCanvas(key, w * s, h * s);
+/** A canvas texture the game sees as w x h, however many pixels it really has (`s` real pixels to a game unit). */
+export function texture(scene, key, w, h, s = old()) {
+  const t = scene.textures.createCanvas(key, Math.round(w * s), Math.round(h * s));
   if (s !== 1) { const src = t.source[0]; src.width = w; src.height = h; t.frames.__BASE.setSize(w, h, 0, 0); }
   return t;
 }
-function ready(t, w, h) {
+export function ready(t, w, h) {
   t.refresh();
-  if (HD.s !== 1) { const gl = t.source[0].glTexture; if (gl) { gl.width = w; gl.height = h; } }
+  const gl = t.source[0].glTexture; if (gl && gl.width !== w) { gl.width = w; gl.height = h; }
   return t;
 }
 
 /** Register a row of equally sized frames as one Phaser texture with frames 0..n-1. */
 export function sheet(scene, key, frames) {
-  const s = HD.s, k = frames[0].hd ? s : 1, w = frames[0].w / k, h = frames[0].h / k; // size in game units
+  if (scene.textures.exists(key)) return scene.textures.get(key); // already drawn another way (the third game's smooth pictures)
+  const s = old(), k = frames[0].hd ? s : 1, w = frames[0].w / k, h = frames[0].h / k; // size in game units
   const t = texture(scene, key, w * frames.length, h);
   const ctx = t.getContext();
   frames.forEach((f, i) => { if (s === 1) f.blit(ctx, i * w, 0); else finish(f).put(ctx, i * w * s, 0); t.add(i, 0, i * w, 0, w, h); });
@@ -214,7 +218,8 @@ export function single(scene, key, px) { return sheet(scene, key, [px]); }
  * up and can draw fine detail itself.
  */
 export function canvasTex(scene, key, w, h, draw, native = false) {
-  const s = HD.s, t = texture(scene, key, w, h), ctx = t.getContext();
+  if (scene.textures.exists(key)) return scene.textures.get(key);
+  const s = old(), t = texture(scene, key, w, h), ctx = t.getContext();
   if (s === 1) draw(ctx, w, h);
   else if (native) { ctx.save(); ctx.scale(s, s); draw(ctx, w, h); ctx.restore(); }
   else {

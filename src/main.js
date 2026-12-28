@@ -5,11 +5,11 @@ import { Title } from './scenes/Title.js';
 import { Play } from './scenes/Play.js';
 import { GameOver } from './scenes/GameOver.js';
 import { Pause } from './scenes/Pause.js';
-import { W, H, FONT } from './game/ui.js';
+import { W, H, FONT_CSS } from './game/ui.js';
 import { initTouch } from './game/touch.js';
 
 async function start() {
-  try { await document.fonts.load('8px ' + FONT); } catch (e) { /* the game still works with a fallback font */ }
+  try { await document.fonts.load(FONT_CSS); } catch (e) { /* the game still works with a fallback font */ }
   initTouch();
   window.__game = new Phaser.Game({
     type: Phaser.AUTO,
