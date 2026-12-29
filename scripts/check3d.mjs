@@ -14,7 +14,7 @@ const ACTS = ['idle', 'walk', 'jump', 'fall', 'cast', 'hurt', 'cheer', 'fly', 'c
 let bad = 0;
 for (const [key, def] of Object.entries(mod.MODELS || {})) {
   if (only.length && !only.includes(key)) continue;
-  const d = DIMS[key];
+  const d = DIMS[key] || (def.size ? { w: def.size[0], h: def.size[1], frames: def.frames || 1 } : null);
   if (!d) { console.log(`?? ${key}: no flat picture has this name`); bad++; continue; }
   try {
     const t0 = performance.now();

@@ -11,6 +11,7 @@ import { Chip } from '../audio/chip.js';
 import { HEROES } from '../gfx/heroes.js';
 import { Touch } from '../game/touch.js';
 import { JOBS, ROOMS, NINE } from './story.js';
+import { trickSign } from './tricks.js';
 
 const TS = 16;
 const carve = (b, x0, x1, y0, y1) => b.rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0);
@@ -27,7 +28,8 @@ export function hangar() {
   b.spawn('start', 7, g).spawn('jet', 43, g);
   b.ent('deco', 40, g, { tex: 'jetbig', depth: 3 });
   b.ent('door', 41.6, g, { hidden: true, prompt: 'CLIMB ABOARD', fn: (sc) => (G.s.step === 'start' ? say(sc, 'electro', 'Wait for me! I have not shown you the best part yet.') : sc.goto('jet', 'hall')) });
-  b.ent('sign', 11, g, { text: controls() });
+  b.ent('sign', 9.5, g, { text: controls() });
+  b.ent('sign', 12.2, g, { text: trickSign() }); // the secret tricks of the second game work here from the start
   b.ent('sign', 28.6, g, { text: 'THE PHOENIX JET. Built by Electro. Flown by Polly. Please do not lick the wings.' });
   b.gemRow(14, g - 1, 4).gemRow(22, g - 1, 3, 2).gemRow(50, g - 1, 5, 2);
   b.zone(0, 64, { bg: 'hangar', music: 'sky_hangar', title: 'THE HANGAR', sub: 'TEAM JUSTICE BASE' });

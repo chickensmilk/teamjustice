@@ -17,6 +17,10 @@
   body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   #game { width: 100vw; height: 100vh; height: 100dvh; } /* the game centres its own picture inside this box */
   canvas { display: block; touch-action: none; } /* this game is drawn smooth: no chunky pixels */
+  /* this game draws its own pause button in the corner of the picture (src/sky/pause3.js): the page's one is not needed */
+  #touch #t-pause { display: none !important; }
+  /* SWAP sits right above POWER, so one thumb laid where they touch presses both (the secret tricks, src/sky/tricks.js) */
+  #touch #t-keys.three #t-swap { grid-column: 1 / 2; justify-self: stretch; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #ffd23f; font: 600 22px system-ui, sans-serif; letter-spacing: 0.06em; pointer-events: none; }
 </style>
 </head>

@@ -16,6 +16,7 @@ import { Touch } from '../game/touch.js';
 import { JOBS, LEGS, PART_SECS, freshStory } from './story.js';
 import { roundDialog } from './SkyPlay.js';
 import { stage } from '../sky3d/stage.js';
+import { pauseButton, pauseWanted } from './pause3.js';
 
 const DASH = 40, TOP = 16, BOTTOM = H - DASH - 12; // the dashboard along the bottom, and how high and low the jet may fly
 const SPEED = 150; // how fast the sky goes by
@@ -71,10 +72,7 @@ export class Fly extends Phaser.Scene {
     this.hud = new Hud(this);
     this.hud.lives.forEach((l) => l.setY(dy - 20));
     this.dialog = new Dialog(this); roundDialog(this.dialog);
-    if (Touch.enabled) { // a small pause button of the ship's own
-      const p = label(this, W - 16, 6, 'II', { ox: 0.5, size: 10, color: '#ffffff', depth: 905 });
-      p.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-12, -6, 40, 32), hitAreaCallback: Phaser.Geom.Rectangle.Contains }).on('pointerdown', () => { this.wantPause = true; });
-    }
+    pauseButton(this); // the same round button as in the walking parts, in the same corner (see pause3.js)
 
     const kb = this.input.keyboard;
     this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,M,BACKSPACE,ESC');
@@ -195,7 +193,9 @@ export class Fly extends Phaser.Scene {
     const dt = Math.min(delta / 1000, 0.034), J = Phaser.Input.Keyboard.JustDown, k = this.keys;
     this.t += dt;
     if (J(k.M)) { G.muted = Chip.toggleMute(); saveMuted(); }
-    if ((J(k.BACKSPACE) || this.wantPause) && !this.leaving) { this.wantPause = false; Chip.sfx('select'); this.scene.launch('Pause', { from: 'Fly' }); this.scene.pause(); return; }
+    // the pause works the whole flight long: with the alarm ringing, while somebody talks, on the way in to land.
+    // (Only when the last life has just gone is there nothing left to pause: the game-over screen is on its way.)
+    if (pauseWanted(this, k.BACKSPACE, this.leaving && G.lives <= 0)) { this.tapped = false; Chip.sfx('select'); this.scene.launch('Pause', { from: 'Fly' }); this.scene.pause(); return; }
     if (J(k.ESC) && !this.leaving) { saveGame(); this.leaving = true; this.cameras.main.fadeOut(250); this.time.delayedCall(260, () => this.scene.start('Title')); }
     const tap = this.tapped; this.tapped = false;
     this.dialog.update(dt, this.dialog.active ? (this.pads.okJust() || tap) : false);

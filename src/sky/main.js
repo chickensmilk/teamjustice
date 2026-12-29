@@ -46,6 +46,7 @@ function devJump() {
     clearInterval(wait);
     const { newSkyGame } = await import('./story.js'), { G } = await import('../state.js');
     newSkyGame(1);
+    G.s.tricksSeen = true; // (the card about the secret tricks would cover what we came to look at; &s={"tricksSeen":false} shows it)
     if (what === 'card') { // the picture for the home page: the title, the parked jet and the team, nothing else
       sc.children.list.slice().forEach((o) => {
         if (o.type === 'Text') { if (/TEAM JUSTICE|ABOVE THE CLOUDS/.test(o.text)) o.y -= 30; else o.setVisible(false); }

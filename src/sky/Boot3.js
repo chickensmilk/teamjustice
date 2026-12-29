@@ -8,6 +8,7 @@ import * as items from './art_items.js';
 import * as world from './art_world.js';
 import * as ship from './art_ship.js';
 import * as people from './art_people.js';
+import * as tricks from './art_tricks.js';
 import { HERO_ORDER } from '../gfx/heroes.js';
 import { makeSpriteTextures } from '../gfx/sprites.js';
 import { makeSpriteTextures2 } from '../gfx/sprites2.js';
@@ -40,7 +41,7 @@ Object.assign(CAST, {
 export class Boot3 extends Phaser.Scene {
   constructor() { super('Boot'); }
   create() {
-    for (const m of [items, heroes, world, ship, people]) { addArt(this, m.ART); addAnims(this, m.ANIMS); }
+    for (const m of [items, heroes, world, ship, people, tricks]) { addArt(this, m.ART); addAnims(this, m.ANIMS); }
     addArt(this, { sign: items.ART.signpost }); // (the game-over screen asks for a sign by this name)
     addBackdrops(this, world.SKYBG);
     for (const id of HERO_ORDER) {

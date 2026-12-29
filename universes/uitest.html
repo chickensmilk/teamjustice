@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The flat things of Heroes of the Universes, on their own (for building the game; players never see this page)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #060818; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #game { position: fixed; inset: 0; }
+  #view { display: block; width: 100%; height: 100%; touch-action: none; }
+  #dbg { position: fixed; left: 50%; top: 42%; transform: translateX(-50%); color: #fff; font: 12px/1.35 ui-monospace, monospace; white-space: pre; background: rgba(0,0,0,.45); padding: 6px 8px; border-radius: 6px; pointer-events: none; z-index: 50; display: none; }
+</style>
+</head>
+<body>
+<div id="game"><canvas id="view"></canvas></div>
+<div id="dbg"></div>
+<script type="module" src="./uitest.js"></script>
+</body>
+</html>

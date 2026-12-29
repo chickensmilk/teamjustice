@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Online play test (for building the game, not part of it)</title>
+<style>
+  body{margin:16px;background:#20283c;color:#e8eefc;font:15px/1.4 system-ui,sans-serif}
+  button,input,select{font:inherit;padding:6px 10px;margin:2px;border-radius:6px;border:1px solid #5a6b94;background:#2e3a58;color:inherit}
+  input{width:8em;text-transform:uppercase;letter-spacing:.15em}
+  #state{margin:10px 0;padding:8px;background:#161c2c;border-radius:6px;white-space:pre-wrap;font:13px ui-monospace,monospace}
+  #log{height:50vh;overflow:auto;padding:8px;background:#0e1320;border-radius:6px;white-space:pre-wrap;font:12px ui-monospace,monospace}
+</style></head>
+<body>
+<h3>Heroes of the Universes: online play test</h3>
+<div>
+  People on this device: <select id="players"><option>1</option><option>2</option></select>
+  <button id="host">Host a game</button>
+  <input id="code" placeholder="code" maxlength="8"><button id="join">Join</button>
+  <button id="leave">Leave</button>
+</div>
+<div>
+  <button id="send">send "hello"</button>
+  <button id="relay">relay "wave"</button>
+  <button id="ready">ready on/off</button>
+  <button id="info">new info</button>
+  <button id="open">host: open/closed</button>
+  <button id="big">send 100 KB</button>
+</div>
+<div id="state"></div>
+<div id="log"></div>
+<script type="module">
+import { net } from '/src/uni/net.js';
+const $ = (id) => document.getElementById(id);
+const events = [];           // everything that happened, for the headless tests: [type, data, fromSeat]
+let n = 0, isOpen = true;
+function log(text) { const el = $('log'); el.textContent += new Date().toISOString().slice(11, 23) + '  ' + text + '\n'; el.scrollTop = el.scrollHeight; }
+function show() {
+  $('state').textContent = 'active ' + net.active + '   isHost ' + net.isHost + '   code ' + net.code + '   me ' + net.me + '   players ' + net.playerCount + '   ping ' + net.ping + ' ms   linked ' + net.linked +
+    '\nroster ' + JSON.stringify(net.roster);
+}
+for (const type of ['roster', 'join', 'leave', 'closed', 'link', 'hello', 'wave', 'big', 'state', 'pos']) {
+  net.on(type, (data, from) => {
+    events.push([type, data, from]);
+    const text = JSON.stringify(data);
+    log(type + ' from seat ' + from + ': ' + (text.length > 200 ? text.slice(0, 200) + '... (' + text.length + ' letters)' : text));
+    show();
+  });
+}
+const players = () => +$('players').value;
+$('host').onclick = async () => { try { log('hosting...'); log('hosting with code ' + await net.host({ players: players() })); } catch (e) { log('host failed: ' + e.code + ': ' + e.message); } show(); };
+$('join').onclick = async () => { try { log('joining ' + net.cleanCode($('code').value) + '...'); await net.join($('code').value, { players: players() }); log('joined as seat ' + net.me); } catch (e) { log('join failed: ' + e.code + ': ' + e.message); } show(); };
+$('leave').onclick = () => { net.leave(); log('left'); show(); };
+$('send').onclick = () => net.send('hello', { n: ++n, from: net.me });
+$('relay').onclick = () => net.relay('wave', { n: ++n, from: net.me });
+$('ready').onclick = () => net.setReady(!net.roster.find((e) => e.seat === net.me).ready);
+$('info').onclick = () => net.setInfo({ hero: ['Lightning', 'Fire', 'Ice', 'Stretch'][++n % 4] });
+$('open').onclick = () => { isOpen = !isOpen; net.setOpen(isOpen); log('new devices may join: ' + isOpen); };
+$('big').onclick = () => net.send('big', { text: 'x'.repeat(100000) });
+setInterval(show, 1000); show();
+window.net = net; window.events = events;
+</script>
+</body></html>

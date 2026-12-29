@@ -9,6 +9,8 @@ import { HD } from '../gfx/px.js';
 import { Touch } from '../game/touch.js';
 import { JOBS, LEGS, freshStory } from './story.js';
 import { stage } from '../sky3d/stage.js';
+import { addTricks } from './tricks.js';
+import { pauseButton, pauseWanted } from './pause3.js';
 
 const TWO_CARD = [
   'PLAYER 1: ARROWS to move, UP to jump, DOWN for doors,',
@@ -32,7 +34,10 @@ export class SkyPlay extends Play {
   create() {
     if (!G.s) G.s = freshStory();
     this.inCut = false; this.posts = {}; this.fix = null; this.over = null; this.guide = null; this.myTap = false; this.alarm = null; this.devs = {};
+    this.resetTricks();
     super.create();
+    this.initTricks(); // the secret tricks of the second game (see tricks.js)
+    pauseButton(this); // always there, in the top right corner (see pause3.js)
     // the 3D stage draws this level: its ground, everyone in it, and a real backdrop for each of its zones
     stage.open(this, { lift: 44, hull: this.levelId === 'jet' ? [2.3, 0.3, 0.2] : null }); // (inside the jet the hull is phoenix red)
     stage.setEnvs(this.L.zones.map((z) => ({ key: z.bg, x0: z.x0 * 16, x1: z.x1 * 16, zone: z })), { floor: -this.L.spawns[this.spawnName].y * 16, w: this.Wpx, h: this.Hpx, level: this.levelId, top: (px) => this.groundTop(px) });
@@ -41,12 +46,28 @@ export class SkyPlay extends Play {
     this.input.on('pointerdown', () => { this.myTap = true; });
     this.guideTxt = label(this, W / 2 + 22, 7, '', { ox: 0.5 }).setVisible(false);
     this.syncPosts();
+    const cards = [];
     if (G.players === 2 && this.registry.get('show2p')) { // the first level after the menu says who has which keys
       this.registry.set('show2p', false);
+      cards.push((next) => this.dialog.showCard('TWO PLAYERS!', TWO_CARD, next));
+    }
+    if (!G.s.tricksSeen && !this.L.pick && !this.L.noTricks) cards.push((next) => this.trickCard(next)); // every game begins by telling its secret
+    if (cards.length) { // cards come before whatever the level itself has to say
       const orig = this.L.onStart, had = !!orig && !this.useCp;
-      const run = () => this.dialog.showCard('TWO PLAYERS!', TWO_CARD, () => { if (had) orig(this); });
+      const run = () => {
+        if (this.dialog.active) return this.time.delayedCall(300, run); // (somebody is talking already: wait for them)
+        const c = cards.shift();
+        if (c) c(run); else if (had) orig(this);
+      };
       if (had) this.L.onStart = run; else this.time.delayedCall(450, run);
     }
+  }
+  /** BACKSPACE, or the round button in the corner. Everything stands still, and nothing is left half pressed when the game goes on. */
+  pauseGame() {
+    this.tapped = false; this.myTap = false; this.lastTap = null;
+    this.trickG.setVisible(false); this.trickL.forEach((l) => l.setVisible(false)); // (the pause screen writes in that corner)
+    this.events.once('resume', () => { this.trickG.setVisible(true); this.calmTricks(); });
+    super.pauseGame();
   }
   /** How high the ground is at a spot (3D height), or null over a gap: the backdrop builds the far ground to meet it. */
   /** Every puff of sparks also throws its colour, for a moment, on whatever stands near it. */
@@ -73,8 +94,15 @@ export class SkyPlay extends Play {
   }
 
   update(time, delta) {
-    super.update(time, delta);
     const dt = Math.min(delta / 1000, 0.034), cam = this.cameras.main, S = HD.s;
+    // the pause comes first, and it works all the time: while somebody talks, in the middle of a story moment, with a
+    // panel open, even while one place fades into the next. Only the short fade after a lost life makes it wait a moment.
+    if (pauseWanted(this, this.pauseKey, this.leaving && (G.hearts <= 0 || G.lives <= 0))) return this.pauseGame();
+    // the hero menu reads the keys before the heroes do (and shuts itself if the story begins to talk)
+    if (this.pickUI) { if (this.dialog.active || this.inCut || this.fix || this.over || this.leaving) this.closePick(null); else this.tickPick(dt); } else this.lastTap = null;
+    super.update(time, delta);
+    if (!this.paused) { if (this.waveCool > 0) this.waveCool -= dt; this.tickWave(dt); }
+    this.paintTricks();
     if (cam.roundPixels) cam.setRoundPixels(false); // (a level change or a warp turns it back on)
     for (const set of Object.values(this.bgSets)) set.layers.forEach((l) => { l.tilePositionX = Math.round(cam.scrollX * l.f * S) / S; });
     const tap = this.myTap; this.myTap = false;
@@ -331,3 +359,4 @@ export class SkyPlay extends Play {
     if (o.done) o.done();
   }
 }
+addTricks(SkyPlay);
