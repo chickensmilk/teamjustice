@@ -5,6 +5,7 @@ import { Chip } from '../audio/chip.js';
 import { label, W, H } from '../game/ui.js';
 import { Touch } from '../game/touch.js';
 import { newSkyGame, freshStory } from './story.js';
+import { stage } from '../sky3d/stage.js';
 
 function hasSkySave() {
   try { const d = JSON.parse(localStorage.getItem(window.__TJ.save) || 'null'); return !!(d && d.level && d.s && d.s.step !== 'start'); } catch (e) { return false; }
@@ -19,6 +20,9 @@ export class Title3 extends Phaser.Scene {
     this.jet = this.add.sprite(-60, 66, 'jet', 0).play('jet_fly').setScale(0.9);
     this.tweens.add({ targets: this.jet, x: W + 70, duration: 9000, repeat: -1, repeatDelay: 2500 });
     this.tweens.add({ targets: this.jet, y: 76, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // the 3D stage draws the sky, the jet and the heroes on their cloud; the words stay flat on top
+    stage.open(this, { flat: true, lift: 44 });
+    stage.setEnvs([{ key: 'title', x0: -1e7, x1: 1e7 }], { floor: -(H - 22), w: W, h: H });
     this.add.image(W / 2, 22, 'emblem', 0).setScale(2.2);
     label(this, W / 2, 38, 'TEAM JUSTICE', { ox: 0.5, size: 24, color: '#ffd23f', thick: 6 });
     label(this, W / 2, 72, 'ABOVE THE CLOUDS', { ox: 0.5, size: 10, color: '#ffffff', thick: 4 });
@@ -37,12 +41,14 @@ export class Title3 extends Phaser.Scene {
     const cont = (n) => () => { loadGame(); G.players = n; if (!G.s) G.s = freshStory(); this.begin(true); };
     // two players share one keyboard, so a touch screen goes straight to one player. A friend can join (or leave) a saved game.
     const ask = (go, sel = 0) => (Touch.enabled ? go(1) : () => this.menu('HOW MANY PLAYERS?', [{ text: '1 PLAYER', go: go(1) }, { text: '2 PLAYERS', go: go(2) }, { text: 'GO BACK', go: () => this.root() }], sel));
-    this.root = () => {
+    this.root = (sel = 0) => {
       const items = [];
       if (saved) items.push({ text: 'CONTINUE', go: ask(cont, savedPlayers() - 1) });
       items.push({ text: 'NEW GAME', go: ask(fresh) });
+      // BEST has glow and the sharpest shadows; FAST is for phones and older computers
+      items.push({ text: 'GRAPHICS: ' + (stage.quality === 'fast' ? 'FAST' : 'BEST'), go: () => { stage.setQuality(stage.quality === 'fast' ? 'best' : 'fast'); this.root(this.sel); } });
       items.push({ text: 'MORE GAMES', go: () => { this.started = true; window.location.href = '../'; } });
-      this.menu('', items);
+      this.menu('', items, sel);
     };
     this.root();
     label(this, W / 2, H - 12, Touch.enabled ? 'TAP A CHOICE TO START' : 'UP/DOWN: CHOOSE   SPACE: START   M: SOUND', { ox: 0.5, color: '#ffffff', thick: 2 });

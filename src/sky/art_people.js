@@ -130,6 +130,8 @@ const VILLAGERS = [
       gloss(c, -3.4, -9.3, 3, 0.7, 0.5, 0);
     } },
 ];
+// The story calls picture 3 the old cloudling (see Boot3.js and levels.js), so the elder and the lady in the sun hat swap places.
+[VILLAGERS[2], VILLAGERS[3]] = [VILLAGERS[3], VILLAGERS[2]];
 
 function queen(c, f) {
   const sw = f ? 0.45 : 0, up = f ? -0.45 : 0, hm = f ? 0.35 : 0, L = { lo: 0.2 };

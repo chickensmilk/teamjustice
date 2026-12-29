@@ -8,6 +8,7 @@ import { label, W, H } from '../game/ui.js';
 import { HD } from '../gfx/px.js';
 import { Touch } from '../game/touch.js';
 import { JOBS, LEGS, freshStory } from './story.js';
+import { stage } from '../sky3d/stage.js';
 
 const TWO_CARD = [
   'PLAYER 1: ARROWS to move, UP to jump, DOWN for doors,',
@@ -32,6 +33,9 @@ export class SkyPlay extends Play {
     if (!G.s) G.s = freshStory();
     this.inCut = false; this.posts = {}; this.fix = null; this.over = null; this.guide = null; this.myTap = false; this.alarm = null; this.devs = {};
     super.create();
+    // the 3D stage draws this level: its ground, everyone in it, and a real backdrop for each of its zones
+    stage.open(this, { lift: 44, hull: this.levelId === 'jet' ? [2.3, 0.3, 0.2] : null }); // (inside the jet the hull is phoenix red)
+    stage.setEnvs(this.L.zones.map((z) => ({ key: z.bg, x0: z.x0 * 16, x1: z.x1 * 16, zone: z })), { floor: -this.L.spawns[this.spawnName].y * 16, w: this.Wpx, h: this.Hpx, level: this.levelId, top: (px) => this.groundTop(px) });
     this.cameras.main.setRoundPixels(false); // this game glides: the picture moves by single screen pixels (see ../hd.js)
     this.soften();
     this.input.on('pointerdown', () => { this.myTap = true; });
@@ -43,6 +47,22 @@ export class SkyPlay extends Play {
       const run = () => this.dialog.showCard('TWO PLAYERS!', TWO_CARD, () => { if (had) orig(this); });
       if (had) this.L.onStart = run; else this.time.delayedCall(450, run);
     }
+  }
+  /** How high the ground is at a spot (3D height), or null over a gap: the backdrop builds the far ground to meet it. */
+  /** Every puff of sparks also throws its colour, for a moment, on whatever stands near it. */
+  burst(x, y, o = {}) {
+    super.burst(x, y, o);
+    if ((o.depth || 40) >= 700) return; // (sparks on the screen itself, not in the world)
+    const t = (o.tints || [0xffffff])[0], n = o.n || 10;
+    stage.flash(x, y, '#' + t.toString(16).padStart(6, '0'), Math.min(1.5, 0.45 + n * 0.04), 36 + (o.speed || 80) * 0.45, Math.min(0.5, (o.life || 400) / 900));
+  }
+  /** Shine's light fills the room. */
+  flash(h) { stage.flash(h.x, h.y - 14, '#fff3b0', 2.2, 150, 0.45); return super.flash(h); }
+  groundTop(px) {
+    const L = this.L, tx = Math.floor(px / 16);
+    if (tx < 0 || tx >= L.w) return null;
+    for (let y = 0; y < L.h; y++) { const t = L.tiles[y][tx]; if (t && ![3, 16, 17, 27].includes(t)) return -y * 16; }
+    return null;
   }
   /** Rounded boxes for talking and for signs, to go with the smooth pictures. */
   soften() {

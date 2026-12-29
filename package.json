@@ -11,7 +11,8 @@
   "dependencies": {
     "@fontsource/fredoka": "^6.0.0",
     "@fontsource/press-start-2p": "^5.3.1",
-    "phaser": "^3.90.0"
+    "phaser": "^3.90.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "vite": "^8.4.6"

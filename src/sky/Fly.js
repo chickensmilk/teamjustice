@@ -15,6 +15,7 @@ import { makePads } from '../game/input.js';
 import { Touch } from '../game/touch.js';
 import { JOBS, LEGS, PART_SECS, freshStory } from './story.js';
 import { roundDialog } from './SkyPlay.js';
+import { stage } from '../sky3d/stage.js';
 
 const DASH = 40, TOP = 16, BOTTOM = H - DASH - 12; // the dashboard along the bottom, and how high and low the jet may fly
 const SPEED = 150; // how fast the sky goes by
@@ -42,6 +43,9 @@ export class Fly extends Phaser.Scene {
     });
     this.blend = this.stormy();
     this.paintSky();
+    // the 3D stage draws the sky, the jet and everything that flies; the dashboard stays a flat picture on top
+    stage.open(this, { flat: true, lift: 44, storm: () => (leg.bg === 'flystorm' ? 1 - this.blend : leg.bg2 ? this.blend : 0) });
+    stage.setEnvs([{ key: 'flysky', x0: -1e7, x1: 1e7 }], { floor: -H, w: W, h: H, leg: s.leg });
 
     // the jet
     this.px = 86; this.py = 88; this.vx = 0; this.vy = 0;
@@ -145,7 +149,7 @@ export class Fly extends Phaser.Scene {
   // ------------------------------------------------------------ what is in the sky
   /** kind: puff (soft, harmless), house, storm, bat, zap (all three hurt), gem. hw, hh: half its size for bumping into. */
   add1(kind, tex, x, y, o = {}) {
-    const spr = this.add.sprite(x, y, tex, o.frame || 0).setScale(o.scale || 1).setDepth(o.depth ?? 12);
+    const spr = this.add.sprite(x, y, tex, o.frame || 0).setScale(o.scale || 1).setDepth(o.depth ?? 12).setFlipX(!!o.flip);
     if (o.anim && this.anims.exists(o.anim)) spr.play(o.anim);
     if (o.alpha) spr.setAlpha(o.alpha);
     const ob = { kind, spr, hw: o.hw || 8, hh: o.hh || 8, vx: o.vx || 0, vy: o.vy || 0, t: Math.random() * 3, y0: y, wob: o.wob || 0, zapT: 0.8 + Math.random() };
@@ -162,7 +166,7 @@ export class Fly extends Phaser.Scene {
     else this.add1('house', 'bigcloud', W + 40, y, { scale: 0.3, hw: 16, hh: 14 });
   }
   storm(y) { this.add1('storm', 'stormcloud', W + 40, y, { anim: 'stormcloud_idle', scale: 1.25, hw: 20, hh: 12, wob: 5 }); }
-  bat() { if (this.has('zapbat')) this.add1('bat', 'zapbat', W + 30, Phaser.Math.Clamp(this.py + Phaser.Math.Between(-36, 36), TOP + 8, BOTTOM - 4), { anim: 'zapbat_fly', scale: 1.1, hw: 9, hh: 6, vx: -55, wob: 12 }); }
+  bat() { if (this.has('zapbat')) this.add1('bat', 'zapbat', W + 30, Phaser.Math.Clamp(this.py + Phaser.Math.Between(-36, 36), TOP + 8, BOTTOM - 4), { anim: 'zapbat_fly', scale: 1.1, hw: 9, hh: 6, vx: -55, wob: 12, flip: true }); }
   /** The next thing to come along, for the part of the flight being flown. */
   spawn() {
     const part = this.part(), w = this.wave++;
