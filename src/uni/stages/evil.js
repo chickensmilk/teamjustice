@@ -421,7 +421,7 @@ export default {
       await sc.until(() => flag['clear:mob1'] || passed('wall'));
       if (!passed('wall')) sc.toast('GRUMBLETON IS STOMPED! (IT WAS GRUMPY ANYWAY.)', 3);
     }
-    sc.guide('ON NORTH: OVER THE LAVA BRIDGE TO THE GREAT WALL', [0, 1810]);
+    sc.guide('ON NORTH: OVER THE LAVA BRIDGE TO THE GREAT WALL', [0, 1910]);
     await reach('wall');
 
     // ---- the wall and its gate
@@ -450,7 +450,7 @@ export default {
     sc.guide('WALK THROUGH THE GATE INTO GRIMSVILLE', [0, 2800]);
     await reach('town');
     sc.banner('GRIMSVILLE', 'THE GRUMPIEST TOWN IN THE UNIVERSE', 3);
-    sc.guide('CROSS THE TOWN: THE LAVA FIELDS ARE NORTH', [0, 3400]);
+    sc.guide('CROSS THE TOWN: THE LAVA FIELDS ARE NORTH', [0, 3470]);
     await reach('lava');
 
     // ---- the Lava Fields
@@ -470,7 +470,7 @@ export default {
       say('gust', 'There it is: the Black Castle! That purple beam is the jump point.'),
       say('plant', 'It is right behind the throne. So... we have to meet the emperor.'),
     ]);
-    sc.guide('CLIMB THE HILL TO THE BLACK CASTLE', [0, 7340]);
+    sc.guide('CLIMB THE HILL TO THE BLACK CASTLE', [0, 7490]);
     await reach('arena');
     w.cmd('check', [6]);                                             // the flag at the castle door, whatever was skipped
     sc.custom('fight', true); sc.tele(0, PY, 7560, 0); sc.music('uni_boss');

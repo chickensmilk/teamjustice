@@ -107,6 +107,7 @@ export function makeModel(name, a = {}) {
 
 export class World {
   constructor(app, def) {
+    this.missed = new Set();
     this.app = app; this.def = def; this.G = app.G; this.net = app.net;
     this.host = !this.net.active || this.net.isHost;
     this.t = 0; this.root = null; this.av = { ...AVATARS[def.avatar || 'hero'], ...(def.av || {}) }; this.robot = (def.avatar || 'hero') === 'robot';
@@ -1005,6 +1006,7 @@ export class World {
   // =========================================================== story plumbing
   on(ev, fn) { let l = this.handlers.get(ev); if (!l) this.handlers.set(ev, l = []); l.push(fn); }
   emit(ev, data) {
+    if (ev.startsWith('hit:') && !(this.handlers.get(ev) || []).length && !this.waiters.some((q) => q.ev === ev)) this.missed.add(ev); // nobody asked yet: remembered for whoever asks later
     const l = this.handlers.get(ev); if (l) for (const fn of l.slice()) { try { const r = fn(data); if (r && r.catch) r.catch((e) => { if (e !== STOP) console.error('story handler failed: ' + ev, e); }); } catch (e) { console.error('story handler failed: ' + ev, e); } }
     for (let i = this.waiters.length - 1; i >= 0; i--) { const w = this.waiters[i]; if (w.ev === ev) { this.waiters.splice(i, 1); w.res(data); } }
   }
@@ -1100,12 +1102,14 @@ export { CMDS, STOP, KEEP, sfx, angDiff };
 
 /** The story's own handle on the world (see the top of this file). */
 function makeScript(w) {
+  // a target that was hit before the story asked for it still counts, so nobody can get stuck by being too quick
+  const early = (ev) => w.missed.delete(ev); // (true only once: a story that asks in a loop must not be answered for ever)
   const sc = {
     w, G: w.G,
     wait: (secs) => new Promise((res, rej) => { w.after(secs, res); w.waiters.push({ ev: '#never' + Math.random(), res, rej }); }),
     until: (fn) => new Promise((res, rej) => { const tick = () => { if (w.ended) return; if (fn()) { w.ticks.splice(w.ticks.indexOf(tick), 1); res(); } }; w.ticks.push(tick); w.waiters.push({ ev: '#never' + Math.random(), res, rej }); }),
-    event: (ev) => new Promise((res, rej) => w.waiters.push({ ev, res, rej })),
-    on: (ev, fn) => w.on(ev, fn),
+    event: (ev) => (early(ev) ? Promise.resolve() : new Promise((res, rej) => w.waiters.push({ ev, res, rej }))),
+    on: (ev, fn) => { w.on(ev, fn); if (early(ev)) w.after(0.01, () => fn({ kind: 'early' })); },
     async say(lines) {
       if (w.ended) throw STOP;
       await w.app.say(lines);

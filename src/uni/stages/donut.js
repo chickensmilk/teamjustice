@@ -325,6 +325,7 @@ export default {
     const near = (x, z, r) => { for (const p of w.players) if (!p.gunner && Math.hypot(p.x - x, p.z - z) < r) return true; for (const q of w.remotes.values()) if (!q.gunner && Math.hypot(q.x - x, q.z - z) < r) return true; return false; };
     const past = (s) => sc.until(() => prog() > s);
     const at = (s, off = 0, y = 0) => { const [x, z] = P(s, off); return [x, y, z]; };
+    const hit = (id) => (w.ids.get(id).done ? Promise.resolve() : sc.event('hit:' + id)); // it also counts if it was hit before anybody asked
     const bg = (fn) => fn().catch(() => {});
 
     // jelly blobs split in two when they pop
@@ -351,7 +352,7 @@ export default {
       ['gust', 'So we walk around the donut. Nobody eat the floor.'],
       ['boulder', 'No promises.'],
     ]);
-    sc.guide('WALK AROUND THE DONUT. BLAST THE BAD GUYS!', at(1700));
+    sc.guide('WALK AROUND THE DONUT. BLAST THE BAD GUYS!', at(1780));
     await past(520);
     sc.toast('RED JAM IS STICKY: IT SLOWS THE TITAN DOWN', 3);
     await past(1150);
@@ -365,7 +366,7 @@ export default {
     await past(3270);
     await sc.say([['water', 'THE SYRUP RIVER. It is sticky. Very, very sticky.'], ['inferno', 'Look, cookie rafts! But they are stuck in hard caramel.'], ['electro', 'One good STOMP will shake them loose.']]);
     sc.guide('SWAP TO MEGA STOMP AND STOMP BY THE RAFTS', [2400, 0, 380]);
-    const loose = await Promise.race([sc.event('hit:raftT').then(() => true), past(4140).then(() => false)]);
+    const loose = await Promise.race([hit('raftT').then(() => true), past(4140).then(() => false)]);
     if (loose) {
       sc.remove('caramel'); sc.shake(6, 0.5); sc.sfx('u_explode'); sc.burst([2400, 20, 300], { n: 40, colors: [C.caramel, C.caramelL, '#ffffff'], speed: 220, life: 0.8, size: 12, up: 120 });
       for (let i = 0; i < 3; i++) sc.plat('raft' + i, true);
@@ -376,10 +377,10 @@ export default {
 
     // ---------------------------------------------------------- 3. the peaks
     sc.banner('THE WHIPPED PEAKS', 'CLIMB TO THE TOP');
-    if (!w.ids.get('jawT').done && prog() < 4380) {
+    if (prog() < 4380) {
       await sc.say([['icy', 'Mountains of whipped cream. And a giant jawbreaker in the way.'], ['shine', 'Blasters only tickle it. That needs a MISSILE.']]);
       sc.guide('SWAP TO SHIP MISSILES AND CRACK THE JAWBREAKER', 'jawT');
-      const cracked = await Promise.race([sc.event('hit:jawT').then(() => true), past(4460).then(() => false)]);
+      const cracked = await Promise.race([hit('jawT').then(() => true), past(4460).then(() => false)]);
       if (cracked) { const j = at(4350, 0, 120); sc.remove('jaw'); sc.sfx('u_explode'); sc.shake(8, 0.5); sc.burst(j, { n: 70, colors: SPR, speed: 320, life: 1, size: 14, grav: 300 }); sc.flash(j, '#ffffff', 2, 500, 0.4); sc.toast('CRACK! THE JAWBREAKER IS IN BITS!', 2.4); }
     }
     sc.guide('CLIMB THE SLOPE. DODGE OR BLAST THE ROLLING DONUTS!', at(4930, 0, 240));
@@ -396,10 +397,10 @@ export default {
 
     // ---------------------------------------------------------- 4. the palace
     sc.banner('THE SUGAR PALACE', 'HOME OF THE GLAZE KING');
-    if (!w.ids.get('chocT').done && prog() < 6700) {
+    if (prog() < 6700) {
       await sc.say([['gust', 'A giant chocolate is sitting on the only bridge.'], ['inferno', 'Leave it to the FIREBIRD. Chocolate melts!']]);
       sc.guide('SWAP TO THE FIREBIRD AND MELT THE GIANT CHOCOLATE', 'chocT');
-      const melted = await Promise.race([sc.event('hit:chocT').then(() => true), past(6860).then(() => false)]);
+      const melted = await Promise.race([hit('chocT').then(() => true), past(6860).then(() => false)]);
       if (melted) { const c = at(6740); sc.sfx('u_power_fire'); sc.flash([c[0], 120, c[2]], C.fudgeHot, 2.4, 600, 0.6); sc.toast('THE CHOCOLATE MELTS AWAY!', 2.4); await sc.move('choc', [c[0], -260, c[2]], 1.6); sc.remove('choc'); }
     }
     sc.guide('CROSS THE GIANT COOKIE TO THE PALACE', [330, 0, ARENA.z]);

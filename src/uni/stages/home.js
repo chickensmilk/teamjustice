@@ -107,7 +107,7 @@ export default {
 
   async script(sc) {
     const w = sc.w, B = w.beta, N = () => input.names(0), REP = repModel(), Y = TOWN, [px, pz] = P.POND, [kx, kz] = P.PARK, [wx, wz] = P.WM;
-    for (let i = 0; i < 3; i++) sc.on('hit:pop' + i, () => { sc.remove('balloon' + i); sc.burst([[0, -52, 52][i], Y + 30, i ? -232 : -222], { n: 26, colors: ['#ff5a5a', '#ffd23f', '#5ab8ff', '#ffffff'], speed: 120, life: 0.6, size: 5 }); sc.sfx('u_enemy_pop'); });
+    for (let i = 0; i < 3; i++) sc.on('hit:pop' + i, () => { sc.remove('balloon' + i); w.emit('popped'); sc.burst([[0, -52, 52][i], Y + 30, i ? -232 : -222], { n: 26, colors: ['#ff5a5a', '#ffd23f', '#5ab8ff', '#ffffff'], speed: 120, life: 0.6, size: 5 }); sc.sfx('u_enemy_pop'); });
     for (let i = 0; i < 5; i++) sc.on('hit:dum' + i, () => { sc.remove('dummy' + i); sc.burst([-108, Y + 18, -330 - i * 19], { n: 18, colors: ['#7a4ad8', '#ffffff', '#ffe14d'], speed: 110, life: 0.6, size: 5 }); sc.sfx('u_enemy_pop'); });
     sc.on('hit:torch', () => { sc.show('flame', true); sc.flash([-50, Y + 34, -300], '#ffb040', 3, 220, 0.8); sc.toast('THE TORCH IS LIT!'); });
     sc.on('hit:jet', () => { sc.show('jet', false); sc.show('jetIce', true); sc.flash([50, Y + 30, -300], '#bff0ff', 3, 220, 0.8); sc.toast('FROZEN SOLID!'); });
@@ -121,7 +121,7 @@ export default {
     // ---- the lessons (every one can also be walked past: the next thing down the street takes over)
     let over = false; const square = sc.event('talk:reporter').then(() => { over = true; });
     const PASS = ['enter:t_move', 'enter:t_j1', 'enter:t_p2', 'enter:t_p3', 'enter:t_p4'], seen = new Set();
-    for (const ev of [...PASS, 'enter:t_j2', 'hit:pop0', 'hit:torch', 'hit:jet']) sc.on(ev, () => seen.add(ev));
+    for (const ev of [...PASS, 'enter:t_j2', 'popped', 'hit:torch', 'hit:jet']) sc.on(ev, () => seen.add(ev));
     // a lesson is over when its own thing happens, or when the player is already further down the street (pass: the first trigger past it)
     const lesson = async (text, target, ev, pass) => {
       const evs = [ev, ...PASS.slice(pass)];
@@ -132,7 +132,7 @@ export default {
     if (!over && !seen.has('enter:t_j1')) { const y0 = w.cam.yaw; sc.guide('LOOK AROUND: ' + N().look, null); await Promise.race([sc.until(() => Math.abs(angDiff(y0, w.cam.yaw)) > 0.9), sc.wait(7), sc.event('enter:t_j1'), square]); }
     await lesson('JUMP OVER THE LITTLE WALL: ' + N().jump, [0, Y, -20], 'enter:t_j1', 2);
     await lesson('HOLD ' + N().jump + ' LONGER TO JUMP HIGHER. GET ON TOP OF THE BIG BLOCK!', [0, Y + 38, -100], 'enter:t_j2', 2);
-    await lesson('USE YOUR POWER: ' + N().power + '. POP A BALLOON!', [0, Y, -222], 'hit:pop0', 3);
+    await lesson('USE YOUR POWER: ' + N().power + '. POP A BALLOON!', [0, Y, -222], 'popped', 3);
     await lesson('ONLY FIRE LIGHTS THE TORCH. PRESS ' + N().swap + ' TO SWAP HEROES UNTIL YOU ARE INFERNO, THEN USE YOUR POWER', [-50, Y, -300], 'hit:torch', 4);
     await lesson('ONLY ICE FREEZES THE WATER JET. SWAP (' + N().swap + ') TO ICY AND USE YOUR POWER', [50, Y, -300], 'hit:jet', 4);
     if (!over) {
