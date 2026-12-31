@@ -28,6 +28,7 @@ import { k, clamp } from '../sky3d/kit.js';
 import { MODELS } from './models.js';
 
 export const DIM = 0.35;
+const BOOT = 'team-justice-uni-boot';
 const POOL = 6, QKEY = 'team-justice-uni-quality', V = new THREE.Vector3(), MAXP = 2400;
 const DEFAULT_LOOK = { sky: ['#3f86e8', '#bfe0ff', '#dfeeff'], fog: null, sun: { dir: [-0.35, 0.8, 0.5], color: '#fff4dc', power: 2.6, disc: 1 }, amb: { sky: '#cfe4ff', ground: '#8a7a70', power: 1.0 }, rim: { color: '#bcd8ff', power: 0.8 }, stars: 0, shadow: 300 };
 export const fullLook = (e = {}) => ({ ...DEFAULT_LOOK, ...e, sun: { ...DEFAULT_LOOK.sun, ...(e.sun || {}) }, amb: { ...DEFAULT_LOOK.amb, ...(e.amb || {}) }, rim: { ...DEFAULT_LOOK.rim, ...(e.rim || {}) } });
@@ -47,11 +48,22 @@ class Gfx {
   init(canvas) {
     if (this.ready) return;
     let q = null; try { q = localStorage.getItem(QKEY); } catch (e) { /* no storage */ }
-    const small = navigator.maxTouchPoints > 0 && Math.min(window.screen.width, window.screen.height) < 900;
-    this.quality = q === 'best' || q === 'fast' ? q : small ? 'fast' : 'best';
+    // Tablets and phones (an iPad says it is a Mac, but it has a touch screen) close a page that uses too much memory:
+    // they start with the light picture. If the last start never got going at all, this one uses the lightest.
+    const tab = this.tablet = navigator.maxTouchPoints > 1 && (navigator.platform === 'MacIntel' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) || /iPad|iPhone|Android/i.test(navigator.userAgent);
+    let fell = false; try { fell = tab && localStorage.getItem(BOOT) === '1'; if (tab) localStorage.setItem(BOOT, '1'); } catch (e) { /* no storage */ }
+    const ok = () => { try { localStorage.removeItem(BOOT); } catch (e) { /* fine */ } };
+    if (tab) { window.addEventListener('pagehide', ok); document.addEventListener('visibilitychange', () => { if (document.hidden) ok(); }); }
+    this.lite = fell; this.bootOk = ok;
+    this.quality = fell ? 'fast' : q === 'best' || q === 'fast' ? q : tab ? 'fast' : 'best';
     this.canvas = canvas;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.outputColorSpace = THREE.SRGBColorSpace;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !fell, powerPreference: 'high-performance' });
+    canvas.addEventListener('webglcontextlost', (e) => { // the device took the graphics chip away: start again, lighter
+      e.preventDefault(); if (this.lost) return; this.lost = true;
+      try { if (tab) localStorage.setItem(BOOT, '1'); } catch (err) { /* fine */ }
+      const l = document.getElementById('loading'); if (l) { l.style.display = 'flex'; l.style.zIndex = 99; l.style.background = '#060818'; l.style.pointerEvents = 'auto'; l.textContent = 'THE PICTURE GOT LOST. TAP HERE TO GO ON.'; l.onclick = () => location.reload(); }
+    });
+    r.shadowMap.enabled = !fell; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.SRGBColorSpace;
     const sc = this.scene = new THREE.Scene();
     const pm = new THREE.PMREMGenerator(r);
     sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.32 * DIM; pm.dispose();
@@ -90,7 +102,7 @@ class Gfx {
   setQuality(q) { this.quality = q; try { localStorage.setItem(QKEY, q); } catch (e) { /* fine */ } this.applyQuality(); }
   applyQuality() {
     const best = this.quality === 'best', r = this.renderer;
-    this.sun.shadow.mapSize.set(best ? 4096 : 1024, best ? 4096 : 1024);
+    this.sun.shadow.mapSize.set(best ? (this.tablet ? 2048 : 4096) : 1024, best ? (this.tablet ? 2048 : 4096) : 1024);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     if (this.composer) { this.composer.dispose(); this.composer = null; }
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1 / DIM;
@@ -251,8 +263,8 @@ class Gfx {
     const cv = this.canvas, cw = cv.clientWidth, ch = cv.clientHeight, key = [cw, ch, this.quality].join(',');
     if (key === this.sizeKey || !cw || !ch) return;
     this.sizeKey = key;
-    const best = this.quality === 'best', pr = clamp(window.devicePixelRatio || 1, 1, best ? 2 : 1.25);
-    const sw = Math.min(Math.round(cw * pr), best ? 2560 : 1280), sh = Math.round(sw * ch / cw);
+    const best = this.quality === 'best', pr = this.lite ? 1 : clamp(window.devicePixelRatio || 1, 1, best ? 2 : 1.25);
+    const sw = Math.min(Math.round(cw * pr), best ? (this.tablet ? 1600 : 2560) : this.lite ? 960 : 1280), sh = Math.round(sw * ch / cw);
     this.renderer.setPixelRatio(1); this.renderer.setSize(sw, sh, false);
     if (this.composer) { this.composer.setPixelRatio(1); this.composer.setSize(sw, sh); }
     this.camera.aspect = cw / ch; this.camera.updateProjectionMatrix();
@@ -291,6 +303,7 @@ class Gfx {
       }
     } catch (e) { console.error('portrait failed: ' + key, e); }
     this.faces.set(id, url);
+    if (this.tablet && this.pr) { clearTimeout(this.prT); this.prT = setTimeout(() => { const r = this.pr; this.pr = null; if (r) { r.dispose(); r.forceContextLoss(); } }, 2500); } // the second picture maker gives its memory back
     return url;
   }
 }

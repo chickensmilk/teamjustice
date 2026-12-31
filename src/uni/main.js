@@ -6,5 +6,5 @@ import { app } from './app.js';
 import.meta.glob('./music.js', { eager: true });
 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
-app.start().catch((e) => { console.error('could not start the game', e); const l = document.getElementById('loading'); if (l) l.textContent = 'SOMETHING WENT WRONG. PLEASE RELOAD THE PAGE.'; });
+app.start().catch((e) => { console.error('could not start the game', e); window.__oops && window.__oops(e && e.message); });
 if (import.meta.env && import.meta.env.DEV) window.__uni = app;

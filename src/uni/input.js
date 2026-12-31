@@ -15,6 +15,9 @@
 //       num                  a number key pressed this frame (0 for "1" ... 8 for "9"), else -1
 //       pointer              true while aimX / aimY come from a pointer that is really there (a mouse that has moved,
 //                            a finger that is down); false for keys and gamepads, which steer with mx / mz
+//       run                  held (SHIFT; on a touch screen the RUN button switches it on and off)
+//       flyJust, viewJust, teamJust     F: fly   V: first / third person   T: everybody warps into one hero, or out again
+//   input.freeLook           true: the mouse turns the camera without a button held (the game sets it, and wantLock)
 //   input.any                for menus, from every device together: okJust, backJust, pauseJust, upJust, downJust, leftJust, rightJust
 //   input.names(i)           what player i's buttons are called: { jump, power, swap, go, move, look } (for the hints on screen)
 //                            It follows what that player touched last: keys, a gamepad, or the buttons on a touch screen.
@@ -30,7 +33,7 @@
 //   input.typing             true while a code is being typed (ui.ask sets it): the letter keys stop being buttons
 //
 // One player: move with WASD or the arrows, SPACE jump, X or the mouse button power, C swap, E or ENTER go/talk,
-//   drag the mouse (or Q / E... no: Z and V) to look around. Two players: P1 arrows + J jump, K swap, L power, I go;
+//   SHIFT run, F fly, V view, T team, drag the mouse (or Q and R) to look around. Two players: P1 arrows + J jump, K swap, L power, I go;
 //   P2 WASD + G jump, Q swap, F power, E go. BACKSPACE or P pauses. ESC is "back" in menus.
 // Gamepads (the usual layout): left stick move, right stick look, A jump, X (or the right trigger) power, Y swap, B go,
 //   START pause; in menus the d-pad or the left stick, A is OK and B is back. Gamepad N is player N; with one player,
@@ -41,13 +44,14 @@
 //       POWER touch each other, and so do POWER and SWAP: a thumb on the join presses both.
 //   'flight': a finger anywhere steers (aimX / aimY are where it is); FIRE (bottom right) or a second finger fires.
 //   'menu': nothing.
-const KEYS1 = { left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], jump: ['Space'], power: ['KeyX', 'KeyL'], swap: ['KeyC', 'KeyK'], go: ['KeyE', 'Enter'], lookL: ['KeyZ'], lookR: ['KeyV'] };
+const KEYS1 = { left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], jump: ['Space'], power: ['KeyX', 'KeyL'], swap: ['KeyC', 'KeyK'], go: ['KeyE', 'Enter'], lookL: ['KeyQ', 'KeyZ'], lookR: ['KeyR'], run: ['ShiftLeft', 'ShiftRight'], fly: ['KeyF'], view: ['KeyV'], team: ['KeyT'] };
 const KEYS2 = [
-  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], jump: ['KeyJ'], power: ['KeyL'], swap: ['KeyK'], go: ['KeyI'], lookL: ['Comma'], lookR: ['Period'] },
-  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], jump: ['KeyG'], power: ['KeyF'], swap: ['KeyQ'], go: ['KeyE'], lookL: ['KeyZ'], lookR: ['KeyX'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], jump: ['KeyJ'], power: ['KeyL'], swap: ['KeyK'], go: ['KeyI'], lookL: ['Comma'], lookR: ['Period'], run: ['ShiftRight'], fly: ['KeyO'], view: [], team: ['KeyT'] },
+  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], jump: ['KeyG'], power: ['KeyF'], swap: ['KeyQ'], go: ['KeyE'], lookL: ['KeyZ'], lookR: ['KeyX'], run: ['ShiftLeft'], fly: ['KeyR'], view: [], team: [] },
 ];
-const newPad = () => ({ mx: 0, mz: 0, lookX: 0, lookY: 0, jump: false, power: false, swap: false, go: false, jumpJust: false, powerJust: false, swapJust: false, goJust: false, aimX: 0, aimY: 0, fire: false, fireJust: false, num: -1, pointer: false });
-const LABELS = { jump: 'JUMP', power: 'POWER', swap: 'SWAP', fire: 'FIRE' };
+const newPad = () => ({ mx: 0, mz: 0, lookX: 0, lookY: 0, jump: false, power: false, swap: false, go: false, jumpJust: false, powerJust: false, swapJust: false, goJust: false, aimX: 0, aimY: 0, fire: false, fireJust: false, num: -1, pointer: false, run: false, flyJust: false, viewJust: false, teamJust: false });
+const LABELS = { jump: 'JUMP', power: 'POWER', swap: 'SWAP', fire: 'FIRE', run: 'RUN', view: 'VIEW', team: 'TEAM' };
+const SMALL = ['run', 'view', 'team'];   // the little touch buttons: only the nearest one counts, never two at once
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const KEY_LOOK = 2.4;          // radians a second, the look keys
@@ -96,6 +100,7 @@ class Input {
     this.pts = new Map();          // the fingers on the picture
     this.stick = null; this.held = new Set(); this.tJust = new Set(); this.tLook = [0, 0]; this.tAim = null;
     this.geo = null; this.el = null;
+    this.freeLook = false; this.wantLock = false; this.locked = false; this.askedLock = false; this.runOn = false; this.onUnlock = null;
   }
 
   // ------------------------------------------------------------------ setting up
@@ -121,7 +126,7 @@ class Input {
     const mk = (cls, inner) => { const d = document.createElement('div'); d.className = cls; if (inner) d.innerHTML = inner; return d; };
     this.safe = mk('tjt-safe'); this.ctl = mk('tjt-c'); this.stickEl = mk('tjt-s', '<i></i>');
     this.btn = {};
-    for (const n of ['jump', 'power', 'swap', 'go', 'fire']) { this.btn[n] = mk('tjt-b tjt-' + n, '<span></span>'); this.ctl.appendChild(this.btn[n]); }
+    for (const n of ['jump', 'power', 'swap', 'go', 'fire', 'run', 'view', 'team']) { this.btn[n] = mk('tjt-b tjt-' + n, '<span></span>'); this.ctl.appendChild(this.btn[n]); }
     this.ctl.appendChild(this.stickEl); L.append(this.safe, this.ctl);
     const holder = canvas.parentElement || document.body;
     if (canvas.nextSibling) holder.insertBefore(L, canvas.nextSibling); else holder.appendChild(L);
@@ -140,7 +145,19 @@ class Input {
     L.addEventListener('dragstart', (e) => e.preventDefault());
     window.addEventListener('resize', () => this.layout());
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
+    document.addEventListener('pointerlockchange', () => {
+      const was = this.locked; this.locked = document.pointerLockElement === this.el;
+      if (was && !this.locked && this.wantLock && document.hasFocus() && this.onUnlock) this.onUnlock();   // ESC let the mouse go: that is a pause
+    });
+    document.addEventListener('pointerlockerror', () => { /* the next click tries again */ });
     this.refresh();
+  }
+  /** Catch the mouse, so that it can turn the camera for ever without reaching the edge of the screen. */
+  lock() { if (this.locked || !this.el || !this.el.requestPointerLock || this.last === 'touch') return; try { const r = this.el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not here */ } }
+  tickLock() {
+    if (!this.wantLock) { this.askedLock = false; if (this.locked) { try { document.exitPointerLock(); } catch (e) { /* fine */ } } return; }
+    if (this.locked || this.askedLock) return;
+    this.askedLock = true; if (navigator.userActivation && navigator.userActivation.isActive) this.lock();   // straight after a menu; otherwise the first click does it
   }
 
   setPlayers(n) { this.players = n === 2 ? 2 : 1; if (this.players === 1) Object.assign(this.pads[1], newPad()); }
@@ -164,11 +181,14 @@ class Input {
     m.main = e.button === 0; if (m.main) m.just = true;
     this.last = 'mouse'; if (this.players === 1) this.dev[0] = 'keys';
     if (e.button !== 0) e.preventDefault();
+    if (this.wantLock) this.lock();
   }
   mouseMove(e) {
-    const m = this.mouse, [x, y, w, h] = this.spot(e);
+    const m = this.mouse;
+    if (this.wantLock) { m.dx += clamp(e.movementX || 0, -200, 200) * 0.6; m.dy += clamp(e.movementY || 0, -200, 200) * 0.6; this.last = 'mouse'; if (this.locked) return; }
+    const [x, y, w, h] = this.spot(e);
     m.x = clamp((x / w) * 2 - 1, -1, 1); m.y = clamp(-((y / h) * 2 - 1), -1, 1); m.seen = true; this.last = 'mouse';
-    if (m.down) { const dx = e.clientX - m.px, dy = e.clientY - m.py; m.px = e.clientX; m.py = e.clientY; m.dx += dx; m.dy += dy; m.drag += Math.abs(dx) + Math.abs(dy); }
+    if (m.down && !this.wantLock) { const dx = e.clientX - m.px, dy = e.clientY - m.py; m.px = e.clientX; m.py = e.clientY; m.dx += dx; m.dy += dy; m.drag += Math.abs(dx) + Math.abs(dy); }
   }
   mouseUp() {
     const m = this.mouse; if (!m.down) return;
@@ -190,6 +210,8 @@ class Input {
       b.power = { x: R - 141 * u, y: B - 91 * u, r: 38 * u };
       b.swap = { x: R - 153 * u, y: B - 160 * u, r: 32 * u };
       if (this.goText) b.go = { x: R - 56 * u, y: B - 172 * u, r: 35 * u };
+      if (this.mode === 'walk' || this.mode === 'robot') b.run = { x: sl + 48 * u, y: B - 214 * u, r: 29 * u };
+      if (this.mode === 'walk') { b.view = { x: R - 40 * u, y: B - 246 * u, r: 25 * u }; b.team = { x: R - 116 * u, y: B - 236 * u, r: 25 * u }; }
     }
     this.geo = { W, H, u, b, slop: 12 * u, zone: sl + (W - sl - sr) * 0.45, stickR: 54 * u, home: [sl + 100 * u, B - 112 * u] };
     const text = { ...this.labels, go: this.goText || '' };
@@ -217,17 +239,18 @@ class Input {
     s.style.left = (st ? st.bx : g.home[0]) + 'px'; s.style.top = (st ? st.by : g.home[1]) + 'px';
     s.firstChild.style.transform = st ? 'translate(' + (st.x - st.bx) + 'px,' + (st.y - st.by) + 'px)' : '';
   }
-  paintButtons() { for (const [n, d] of Object.entries(this.btn || {})) d.classList.toggle('dn', this.held.has(n)); }
+  paintButtons() { for (const [n, d] of Object.entries(this.btn || {})) d.classList.toggle('dn', this.held.has(n) || (n === 'run' && this.runOn)); }
   /** The buttons under a point: every one whose rim is within a thumb's width, so a join presses two. */
   hits(x, y) {
     const out = []; if (!this.geo) return out;
     for (const [n, c] of Object.entries(this.geo.b)) if (Math.hypot(x - c.x, y - c.y) <= c.r + this.geo.slop) out.push(n);
+    if (out.length > 1 && out.some((n) => SMALL.includes(n))) { const far = (n) => Math.hypot(x - this.geo.b[n].x, y - this.geo.b[n].y) - this.geo.b[n].r; return [out.sort((a, b) => far(a) - far(b))[0]]; }
     return out;
   }
   pressButtons() {
     const now = new Set();
     for (const p of this.pts.values()) if (p.role === 'btn') for (const n of this.hits(p.x, p.y)) now.add(n);
-    for (const n of now) if (!this.held.has(n)) this.tJust.add(n);
+    for (const n of now) if (!this.held.has(n)) { this.tJust.add(n); if (n === 'run') this.runOn = !this.runOn; }
     this.held = now; this.paintButtons();
   }
   dropFingers() {
@@ -278,7 +301,7 @@ class Input {
     for (const g of list) {
       if (!g || !g.connected || !g.buttons || g.buttons.length < 4) continue;
       const B = (i) => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.5)), ax = (i) => (Math.abs(g.axes[i] || 0) > DEAD ? (g.axes[i] - Math.sign(g.axes[i]) * DEAD) / (1 - DEAD) : 0);
-      const now = { jump: B(0), go: B(1), power: B(2) || B(7), swap: B(3), start: B(9), up: B(12) || ax(1) < -0.5, down: B(13) || ax(1) > 0.5, left: B(14) || ax(0) < -0.5, right: B(15) || ax(0) > 0.5 };
+      const now = { jump: B(0), go: B(1), power: B(2) || B(7), swap: B(3), start: B(9), run: B(4) || B(5) || B(6), view: B(11), team: B(10), up: B(12) || ax(1) < -0.5, down: B(13) || ax(1) > 0.5, left: B(14) || ax(0) < -0.5, right: B(15) || ax(0) > 0.5 };
       const was = this.gp.get(g.index) || {}, s = { ...now, mx: ax(0), mz: -ax(1), lx: ax(2), ly: ax(3), just: {}, id: g.id || '' };
       const l = Math.hypot(s.mx, s.mz); if (l > 1) { s.mx /= l; s.mz /= l; }
       s.busy = l > 0 || Math.hypot(s.lx, s.ly) > 0;
@@ -290,7 +313,7 @@ class Input {
 
   // ------------------------------------------------------------------ every frame
   poll(dt) {
-    dt = dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+    dt = dt > 0 ? Math.min(dt, 0.1) : 1 / 60; this.tickLock();
     const typing = this.typing, two = this.players === 2;
     const d = (list) => !typing && list.some((c) => this.down.has(c)), j = (list) => !typing && list.some((c) => this.just.has(c));
     const gps = this.readPads(), m = this.mouse, a = this.any;
@@ -311,6 +334,7 @@ class Input {
       let jumpJust = j(K.jump), powerJust = j(K.power), swapJust = j(K.swap), goJust = j(K.go);
       let lookX = ((d(K.lookR) ? 1 : 0) - (d(K.lookL) ? 1 : 0)) * KEY_LOOK * dt, lookY = 0, fire = false, fireJust = false, pointer = false;
       if (jumpJust || powerJust || swapJust || goJust || j(K.left) || j(K.right) || j(K.up) || j(K.down)) this.dev[i] = 'keys';
+      let run = d(K.run); p.flyJust = j(K.fly); p.viewJust = j(K.view); p.teamJust = j(K.team);
       p.num = -1;
       if (i === 0 && !typing) { for (let n = 0; n < 9; n++) if (this.just.has('Digit' + (n + 1)) || this.just.has('Numpad' + (n + 1))) p.num = n; }
 
@@ -326,6 +350,7 @@ class Input {
         lookX += g.lx * STICK_LOOK[0] * dt; lookY += g.ly * STICK_LOOK[1] * dt;
         jump = jump || g.jump; power = power || g.power; swap = swap || g.swap; go = go || g.go;
         jumpJust = jumpJust || g.just.jump; powerJust = powerJust || g.just.power; swapJust = swapJust || g.just.swap; goJust = goJust || g.just.go;
+        run = run || g.run; p.viewJust = p.viewJust || g.just.view; p.teamJust = p.teamJust || g.just.team;
         if (g.busy) { this.dev[i] = 'pad'; this.gpKind[i] = /054c|dualsense|dualshock|playstation/i.test(g.id) ? 'ps' : /057e|nintendo|joy-con|pro controller/i.test(g.id) ? 'nin' : 'xbox'; }
       }
 
@@ -339,17 +364,18 @@ class Input {
         if (g) { const turn = Math.PI / (0.55 * Math.max(g.W, 480)); lookX += this.tLook[0] * turn; lookY += this.tLook[1] * turn * 0.7; }
         jump = jump || h('jump'); power = power || h('power'); swap = swap || h('swap'); go = go || h('go');
         jumpJust = jumpJust || this.tJust.has('jump'); powerJust = powerJust || this.tJust.has('power'); swapJust = swapJust || this.tJust.has('swap'); goJust = goJust || this.tJust.has('go');
+        run = run || this.runOn; p.viewJust = p.viewJust || this.tJust.has('view'); p.teamJust = p.teamJust || this.tJust.has('team');
         if (this.mode === 'flight') { fire = fire || h('fire') || h('fire2') || roles.includes('extra'); fireJust = fireJust || this.tJust.has('fire') || this.tJust.has('fire2'); } else { fire = fire || roles.includes('look') || this.tJust.has('tap'); fireJust = fireJust || this.tJust.has('tap'); }
         if (this.last === 'touch' && this.tAim) { p.aimX = clamp(this.tAim.x, -1, 1); p.aimY = clamp(this.tAim.y, -1, 1); pointer = this.tAim.live; }
       }
 
-      p.mx = mx; p.mz = mz; p.lookX = lookX; p.lookY = lookY; p.fire = fire; p.fireJust = fireJust; p.pointer = pointer;
+      p.run = run; p.mx = mx; p.mz = mz; p.lookX = lookX; p.lookY = lookY; p.fire = fire; p.fireJust = fireJust; p.pointer = pointer;
       p.jump = jump; p.power = power; p.swap = swap; p.go = go; p.jumpJust = jumpJust; p.powerJust = powerJust; p.swapJust = swapJust; p.goJust = goJust;
     }
     m.dx = m.dy = 0; this.tLook[0] = this.tLook[1] = 0;
 
     const gj = (n) => gps.some((g) => g.just[n]), arrows = (c) => this.just.has(c);
-    a.okJust = j(['Space', 'Enter', 'KeyX', 'KeyL', 'KeyF']) || gj('jump'); a.backJust = j(['Escape', 'KeyC']) || gj('go'); a.pauseJust = j(['Backspace', 'KeyP']) || gj('start');
+    a.okJust = j(['Space', 'Enter', 'KeyX', 'KeyL', 'KeyF']) || gj('jump') || (this.locked && m.just); a.backJust = j(['Escape', 'KeyC']) || gj('go'); a.pauseJust = j(['Backspace', 'KeyP']) || gj('start');
     a.upJust = j(['KeyW']) || arrows('ArrowUp') || gj('up'); a.downJust = j(['KeyS']) || arrows('ArrowDown') || gj('down');
     a.leftJust = j(['KeyA']) || arrows('ArrowLeft') || gj('left'); a.rightJust = j(['KeyD']) || arrows('ArrowRight') || gj('right');
   }
@@ -359,13 +385,13 @@ class Input {
   device(i = 0) { return this.dev[i] || 'keys'; }
   names(i = 0) {
     const dev = this.device(i);
-    if (dev === 'touch') return { jump: this.labels.jump, power: this.labels.power, swap: this.labels.swap, go: 'GO', move: 'YOUR LEFT THUMB', look: 'DRAG THE PICTURE' };
+    if (dev === 'touch') return { jump: this.labels.jump, power: this.labels.power, swap: this.labels.swap, go: 'GO', move: 'YOUR LEFT THUMB', look: 'DRAG THE PICTURE', run: 'THE RUN BUTTON', fly: 'JUMP + POWER', view: 'THE VIEW BUTTON', team: 'THE TEAM BUTTON' };
     if (dev === 'pad') {
       const k = this.gpKind[i], n = k === 'ps' ? ['✕', '□', '△', '○'] : k === 'nin' ? ['B', 'Y', 'X', 'A'] : ['A', 'X', 'Y', 'B'];
-      return { jump: n[0], power: n[1], swap: n[2], go: n[3], move: 'LEFT STICK', look: 'RIGHT STICK' };
+      return { jump: n[0], power: n[1], swap: n[2], go: n[3], move: 'LEFT STICK', look: 'RIGHT STICK', run: k === 'ps' ? 'L1' : k === 'nin' ? 'L' : 'LB', fly: n[0] + ' + ' + n[1], view: 'PRESS RIGHT STICK', team: 'PRESS LEFT STICK' };
     }
-    if (this.players === 2) return i === 0 ? { jump: 'J', power: 'L', swap: 'K', go: 'I', move: 'ARROWS', look: ', and .' } : { jump: 'G', power: 'F', swap: 'Q', go: 'E', move: 'WASD', look: 'Z and X' };
-    return { jump: 'SPACE', power: this.mouseIsPower ? 'X or CLICK' : 'X', swap: 'C', go: 'E', move: 'WASD or ARROWS', look: 'DRAG THE MOUSE' };
+    if (this.players === 2) return i === 0 ? { jump: 'J', power: 'L', swap: 'K', go: 'I', move: 'ARROWS', look: ', and .', run: 'RIGHT SHIFT', fly: 'O', view: '', team: 'T' } : { jump: 'G', power: 'F', swap: 'Q', go: 'E', move: 'WASD', look: 'Z and X', run: 'LEFT SHIFT', fly: 'R', view: '', team: 'T' };
+    return { jump: 'SPACE', power: this.mouseIsPower ? 'X or CLICK' : 'X', swap: 'C', go: 'E', move: 'WASD or ARROWS', look: this.freeLook ? 'MOVE THE MOUSE' : 'DRAG THE MOUSE', run: 'SHIFT', fly: 'F', view: 'V', team: 'T' };
   }
 }
 export const input = new Input();

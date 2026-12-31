@@ -52,31 +52,52 @@ export const STAGES = [
 for (const s of STAGES) if (s.all) { s.heroes = withTeams(NINE, 'nice', 'ancient', 'future'); s.leagues = ['justice', 'nice', 'ancient', 'future']; }
 const stageAt = (id) => STAGES.find((s) => s.id === id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PREFS = 'team-justice-uni-controls';
 const sfx = (n) => { try { Chip.sfx(n); } catch (e) { /* not there */ } };
 const song = (n) => { try { Chip.play(n); } catch (e) { /* not there */ } };
 
 export const app = {
   G: null, scene: null, def: null, paused: false, busy: false, loading: false, queue: [], net, talk: null, talkId: 0, mode: 'title',
   get host() { return !net.active || net.isHost; },
+  // how this player likes to play: look 'drag' (hold the mouse button) | 'move' (just move the mouse), view 'third' | 'first', solo: the team is warped into one hero
+  prefs: { look: 'drag', view: 'third', solo: false }, soloNet: true,
+  setPref(key, v) { this.prefs[key] = v; if (key === 'look') input.freeLook = v === 'move'; try { localStorage.setItem(PREFS, JSON.stringify(this.prefs)); } catch (e) { /* private mode */ } },
+  get solo() { return net.active ? this.soloNet : this.prefs.solo; }, // online the friends start warped in: there are enough heroes about
+  setSolo(on) { if (net.active) this.soloNet = on; else this.setPref('solo', on); },
+  async controls() {
+    for (let sel = 0; ;) {
+      const w = this.scene instanceof World ? this.scene : null, P = this.prefs, items = [], acts = [], add = (text, note, fn) => { items.push({ text, note }); acts.push(fn); };
+      if (!input.touch) add('MOVE THE CAMERA', P.look === 'move' ? 'JUST MOVE THE MOUSE' : 'CLICK AND HOLD', () => this.setPref('look', P.look === 'move' ? 'drag' : 'move'));
+      add('VIEW ON PLANETS', P.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', () => { this.setPref('view', P.view === 'first' ? 'third' : 'first'); if (w && !w.robot) w.viewChanged(); });
+      add('THE TEAM', this.solo ? 'WARPED INTO ONE HERO' : 'WALKS WITH YOU', () => { if (w && !w.robot) w.warpTeam(); else this.setSolo(!this.solo); });
+      items.push({ text: 'BACK' });
+      const i = await ui.menu({ title: 'CONTROLS', items, back: true, sel });
+      if (i < 0 || i >= acts.length) return;
+      sel = i; acts[i]();
+    }
+  },
 
   // =========================================================== starting up
   async start() {
     const canvas = document.getElementById('view');
     gfx.init(canvas); input.init(canvas); ui.init(document.getElementById('game'));
     this.load();
-    ui.onPause = () => this.pause();
+    ui.onPause = () => this.pause(); input.onUnlock = () => this.pause();
+    try { Object.assign(this.prefs, JSON.parse(localStorage.getItem(PREFS) || '{}')); } catch (e) { /* the usual ones */ }
+    input.freeLook = this.prefs.look === 'move';
     wireNet(this); this.wire();
-    let last = performance.now();
+    let last = performance.now(), frames = 0;
     const frame = (now) => {
       requestAnimationFrame(frame);
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+      input.wantLock = input.freeLook && input.players === 1 && this.mode === 'play' && !ui.open && !this.paused && !this.loading && this.scene instanceof World;
       input.poll(dt);
       try {
         ui.update(dt);
         if (input.any.pauseJust && this.mode === 'play' && !ui.open) this.pause();
         if (this.scene && !this.paused && !this.loading) this.scene.update(dt);
       } catch (e) { if (!this.crashed) { this.crashed = true; console.error('the game stopped', e); } }
-      gfx.render(dt);
+      gfx.render(dt); if (++frames === 3) window.__started = true; if (frames === 600) gfx.bootOk();
       input.endFrame();
     };
     requestAnimationFrame(frame);
@@ -110,6 +131,7 @@ export const app = {
       add('PLAY ONLINE', () => this.online());
       if (!input.touch) add('PLAYERS ON THIS COMPUTER', () => { input.setPlayers(input.players === 2 ? 1 : 2); }, input.players === 2 ? '2' : '1');
       add('GRAPHICS', () => { gfx.setQuality(gfx.quality === 'best' ? 'fast' : 'best'); }, gfx.quality === 'best' ? 'BEST' : 'FAST');
+      add('CONTROLS', () => this.controls());
       add('HOW TO PLAY', () => this.howTo());
       add('MORE GAMES', () => { location.href = '../'; return 'stay'; });
       const i = await ui.menu({ logo: true, plain: true, items, sel: this.titleSel || 0, foot: 'A GAME BY TEAM JUSTICE GAMES' });
@@ -128,9 +150,9 @@ export const app = {
   },
   async howTo() {
     const n = input.names(0), two = input.players === 2, n2 = two ? input.names(1) : null;
-    const line = (m, who) => `${who}MOVE: ${m.move}   JUMP: ${m.jump}   POWER: ${m.power}   SWAP HERO: ${m.swap}   TALK / USE: ${m.go}`;
-    const sub = [line(n, two ? 'P1  ' : ''), two ? line(n2, 'P2  ') : `LOOK AROUND: ${n.look}`, 'PAUSE: ' + (input.touch ? 'THE II BUTTON' : 'P or BACKSPACE, or the II button'), '',
-      'HOLD JUMP TO JUMP HIGHER.  JUMP ON MOST BAD GUYS TO BOP THEM.', '', 'SECRET TRICKS', 'JUMP + POWER TOGETHER:  FLY FOR 3 SECONDS', 'HOLD SWAP + POWER:  THE TEAM WAVE', 'HOLD SWAP:  CHOOSE ANY HERO'].join('\n');
+    const line = (m, who) => `${who}MOVE: ${m.move}   JUMP: ${m.jump}   POWER: ${m.power}   SWAP HERO: ${m.swap}   TALK / USE: ${m.go}   RUN: ${two ? '' : 'HOLD '}${m.run}`;
+    const sub = [line(n, two ? 'P1  ' : ''), two ? line(n2, 'P2  ') : `LOOK AROUND: ${n.look}   FIRST PERSON: ${n.view}`, `WARP THE TEAM INTO ONE HERO: ${n.team}`, 'PAUSE: ' + (input.touch ? 'THE II BUTTON' : 'P or BACKSPACE, or the II button'), '',
+      'HOLD JUMP TO JUMP HIGHER.  JUMP ON MOST BAD GUYS TO BOP THEM.', '', 'SECRET TRICKS', (input.device(0) === 'keys' ? n.fly + ', OR ' : '') + 'JUMP + POWER TOGETHER:  FLY FOR 3 SECONDS. LET GO AND STEER!', 'HOLD SWAP + POWER:  THE TEAM WAVE', 'HOLD SWAP:  CHOOSE ANY HERO'].join('\n');
     await ui.menu({ title: 'HOW TO PLAY', sub, items: [{ text: 'OK' }], back: true });
   },
   /** Start playing at a stage (from the title or the lobby). */
@@ -152,7 +174,7 @@ export const app = {
   async hostGame() {
     ui.loading('MAKING A GAME CODE...');
     try { await net.host({ players: input.players }); } catch (e) { ui.loading(null); ui.toast(e.message || 'COULD NOT START A GAME.', 4); return null; }
-    ui.loading(null); sfx('u_join');
+    ui.loading(null); sfx('u_join'); this.soloNet = true;
     for (;;) {
       const G = this.G, items = [{ text: 'START A NEW GAME' }];
       if (G.played) items.push({ text: 'CONTINUE', note: (stageAt(G.stage) || {}).name });
@@ -173,7 +195,7 @@ export const app = {
     if (!typed) return null;
     ui.loading('JOINING...');
     try { await net.join(net.cleanCode ? net.cleanCode(typed) : typed, { players: input.players }); } catch (e) { ui.loading(null); ui.toast(e.message || 'COULD NOT JOIN THAT GAME.', 4); return null; }
-    ui.loading(null); sfx('u_join');
+    ui.loading(null); sfx('u_join'); this.soloNet = true;
     this.waiting = true;
     this.lobby = () => ({ title: 'YOU ARE IN GAME  ' + net.code, sub: 'WAITING FOR THE HOST TO START...\n\n' + this.rosterText() });
     while (this.waiting && net.active) {
@@ -321,11 +343,12 @@ export const app = {
     if (solo) this.paused = true;
     try { Chip.duck(true); } catch (e) { /* fine */ }
     for (;;) {
-      const items = [{ text: 'KEEP PLAYING' }, { text: 'HOW TO PLAY' }];
+      const items = [{ text: 'KEEP PLAYING' }, { text: 'CONTROLS' }, { text: 'HOW TO PLAY' }];
       if (this.host) items.push({ text: 'START THIS STAGE AGAIN' });
       items.push({ text: 'GRAPHICS', note: gfx.quality === 'best' ? 'BEST' : 'FAST' }, { text: 'SOUND', note: Chip.muted ? 'OFF' : 'ON' }, { text: 'QUIT TO THE TITLE' });
       const i = await ui.menu({ title: 'PAUSED', sub: (this.def ? this.def.name : '') + (net.active ? '\nGAME CODE:  ' + net.code + '   (' + net.playerCount + ' PLAYERS)' : ''), items, back: true, sel: this.pauseSel || 0 });
       const pick = i < 0 ? 'KEEP PLAYING' : items[i].text; this.pauseSel = Math.max(0, i);
+      if (pick === 'CONTROLS') { await this.controls(); continue; }
       if (pick === 'HOW TO PLAY') { await this.howTo(); continue; }
       if (pick === 'GRAPHICS') { gfx.setQuality(gfx.quality === 'best' ? 'fast' : 'best'); continue; }
       if (pick === 'SOUND') { Chip.toggleMute(); continue; }

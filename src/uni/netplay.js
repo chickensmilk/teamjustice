@@ -9,7 +9,7 @@ import { ease } from '../sky3d/kit.js';
 import { World, makeModel, angDiff } from './world.js';
 import { POWERS, STATIONS } from './powers.js';
 import { HEROES } from './heroes.js';
-import { gfx } from './gfx.js';
+import { gfx, DIM } from './gfx.js';
 import { net } from './net.js';
 
 const SEND = 1 / 15, FOES = 1 / 10;
@@ -51,6 +51,17 @@ Object.assign(World.prototype, {
     }
     return r;
   },
+  /** The name over a friend's head, so that everybody can see who is who. */
+  nameTag(r) {
+    if (r.tag) { r.holder.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); r.tag = null; }
+    const d = HEROES[r.heroId]; if (!d) return;
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); let n = r.i; for (const e of net.roster) if (e.seat < r.seat) n += e.players || 1;
+    g.font = "600 52px Fredoka, 'Arial Rounded MT Bold', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#0a0f2e'; g.fillStyle = d.light || d.main;
+    const text = 'P' + (n + 1) + '  ' + d.name; g.strokeText(text, 256, 50); g.fillText(text, 256, 50);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    r.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); r.tag.material.color.setScalar(DIM); r.tag.scale.set(52, 9.75, 1); r.tag.position.set(0, 44, 0);
+    r.holder.add(r.tag);
+  },
   dropSeat(seat) { for (const [key, r] of this.remotes) if (r.seat === seat) { gfx.dropLamps(r.holder); this.root.remove(r.holder); this.remotes.delete(key); } },
   /** Everything a device that has just come in needs to know about this stage. */
   catchUp() {
@@ -73,7 +84,8 @@ export function wireNet(app) {
     const [seat, i, x, y, z, ry, act, heroId, modelKey, gunner, vx] = d;
     if (seat === net.me) return;
     const r = w.remoteFor(seat, i);
-    r.tx = x; r.ty = y; r.tz = z; r.tr = ry; r.state.act = act; r.state.vx = vx; r.gunner = !!gunner; r.heroId = heroId; r.body = w.robot && !gunner;
+    r.tx = x; r.ty = y; r.tz = z; r.tr = ry; r.state.act = act; r.state.vx = vx; r.gunner = !!gunner;
+    if (r.heroId !== heroId) { r.heroId = heroId; if (!w.robot) { w.nameTag(r); w.players.forEach((p) => w.makeFollowers(p)); } w.hudKey = ''; } r.body = w.robot && !gunner;
     if (r.fresh) { r.fresh = false; r.x = x; r.y = y; r.z = z; r.ry = ry; }
     if (!gunner && modelKey && r.modelKey !== modelKey) {
       let m = r.models.get(modelKey);
@@ -82,6 +94,7 @@ export function wireNet(app) {
       r.model = m; r.modelKey = modelKey;
     }
     r.holder.visible = !gunner;
+    w.settleHeroes(r); // (every time: either of the two may have changed)
   });
   on('shot', (w, d, from) => {
     const [kind, ox, oy, oz, dir, color] = d, P = POWERS[kind]; if (!P) return;

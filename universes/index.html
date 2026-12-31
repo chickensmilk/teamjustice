@@ -23,6 +23,17 @@
 <body>
 <div id="game"><canvas id="view"></canvas></div>
 <div id="loading">WARMING UP THE ENGINES...</div>
+<script>
+  /* If the game cannot start on a device, say why on the screen instead of waiting for ever. (Old-style code on purpose: it must run everywhere.) */
+  window.__oops = function (why) {
+    var l = document.getElementById('loading'); if (!l || window.__started) return;
+    l.style.cssText += ';display:flex;white-space:pre-line;text-align:center;padding:24px;pointer-events:auto';
+    l.textContent = 'THE GAME COULD NOT START ON THIS DEVICE.\nTRY UPDATING IT (SETTINGS, GENERAL, SOFTWARE UPDATE), THEN TAP HERE.\n\n' + String(why || '').slice(0, 160);
+    l.onclick = function () { location.reload(); };
+  };
+  window.addEventListener('error', function (e) { window.__oops(e.message || (e.target && e.target.src ? 'COULD NOT LOAD A FILE' : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { window.__oops(e.reason && e.reason.message); });
+</script>
 <script type="module" src="/src/uni/main.js"></script>
 </body>
 </html>

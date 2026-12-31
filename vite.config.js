@@ -9,6 +9,7 @@ const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   base: './',
   build: {
+    target: ['es2020', 'safari14'], // older iPads too
     outDir: 'docs', emptyOutDir: true, chunkSizeWarningLimit: 2000,
     rollupOptions: { input: { home: at('./index.html'), galaxy: at('./galaxy/index.html'), time: at('./time/index.html'), sky: at('./sky/index.html'), universes: at('./universes/index.html') } },
   },

@@ -86,7 +86,7 @@ import { input } from './input.js';
 import { Chip } from '../audio/chip.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), CELL = 200, TAU = Math.PI * 2;
-const HOLD_MENU = 0.42, FLY_TIME = 3, WAVE_TIME = 1.3, WAVE_COOL = 5;
+const HOLD_MENU = 0.42, FLY_TIME = 3, RUN = 1.6, RUN_ROBOT = 1.4, WAVE_TIME = 1.3, WAVE_COOL = 5;
 const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const sfx = (n) => { try { Chip.sfx(n); } catch (e) { /* a sound that does not exist yet */ } };
 const arr3 = (p, y = 0) => (p.length === 2 ? [p[0], y, p[1]] : p);
@@ -137,7 +137,7 @@ export class World {
     this.makePlayers();
     this.placeTeam(this.spawn[0], this.spawn[1], this.spawn[2], this.spawnYaw);
     this.check = { x: this.spawn[0], y: this.spawn[1], z: this.spawn[2], yaw: this.spawnYaw };
-    this.cam.yaw = this.spawnYaw; this.snapCam();
+    this.cam.yaw = this.spawnYaw; if (this.firstPerson) this.cam.pitch = 0.04; this.snapCam();
     try { if (def.music) Chip.play(def.music); } catch (e) { /* no such tune yet */ }
     ui.play(true); ui.guide(null); ui.prompt(null); this.paintHud(true);
     if (def.name && !def.quiet) ui.banner(def.name, def.sub || '', 3);
@@ -149,7 +149,7 @@ export class World {
   }
   dispose() {
     this.ended = true; this.waiters.forEach((w) => w.rej(STOP)); this.waiters = [];
-    ui.guide(null); ui.prompt(null); ui.marker(0, 0, false); if (input.setGo) input.setGo(null);
+    ui.guide(null); ui.prompt(null); ui.marker(0, 0, false); ui.cross(0, 0, false); if (input.setGo) input.setGo(null);
     gfx.clear();
   }
 
@@ -358,11 +358,28 @@ export class World {
       if (this.robot && (i > 0 || !this.host)) { p.gunner = true; p.holder.visible = false; }
       this.players.push(p);
       const team = this.teamOf(p);
+      if (this.net.active && !this.robot) { // online everybody starts as somebody else: the first player Inferno, the second Water Girl, and so on
+        const g = this.placeInLine(i); if (save.game !== this.net.code) { save.game = this.net.code; if (g > 0) save.hero = team[g % team.length]; }
+      }
       this.setHero(p, this.robot ? (i === 0 ? 'arms' : team[i % team.length]) : team.includes(save.hero) ? save.hero : team[i % team.length], true);
     }
     if (n === 2 && !this.robot && this.players[0].heroId === this.players[1].heroId) { const t = this.teamOf(this.players[1]); this.setHero(this.players[1], t.find((id) => id !== this.players[0].heroId) || t[0], true); }
   }
   get body() { return this.players[0]; }
+  /** Which player of the whole online game my player i is: 0 for the host's first one. */
+  placeInLine(i) { let g = i; if (this.net.active) for (const e of this.net.roster) if (e.seat < this.net.me) g += e.players || 1; return g; }
+  /** Is somebody on another device this hero already? */
+  taken(id) { if (this.robot) return false; for (const r of this.remotes.values()) if (!r.gunner && r.heroId === id) return true; return false; }
+  /** Two devices ended up with the same hero: the one further down the line becomes somebody else. */
+  settleHeroes(r) {
+    if (this.robot || !r.heroId || r.gunner) return;
+    for (const p of this.players) if (p.heroId === r.heroId && r.seat < this.net.me) {
+      const free = [...this.teamOf(p), ...this.pickable(p)].find((id) => !this.taken(id) && !this.players.some((q) => q.heroId === id)); if (!free) return;
+      if (HEROES[free].team !== p.team) p.team = HEROES[free].team;
+      const old = this.heroDef(p.heroId).name; this.setHero(p, free); ui.toast(old + ' IS TAKEN. YOU ARE ' + this.heroDef(free).name + '!', 3);
+    }
+  }
+  get firstPerson() { return !this.robot && this.players.length === 1 && this.app.prefs.view === 'first'; }
   /** Make `id` the hero this player is. */
   setHero(p, id, quiet) {
     if (p.heroId === id && p.model) return;
@@ -382,7 +399,7 @@ export class World {
   }
   makeFollowers(p) {
     const online = this.net.active ? this.net.playerCount : input.players, cap = online >= 5 ? 1 : online >= 3 ? 2 : online === 2 ? 4 : 8;
-    const want = this.teamOf(p).filter((id) => id !== p.heroId && !this.players.some((q) => q !== p && q.heroId === id)).slice(0, cap);
+    const want = this.app.solo ? [] : this.teamOf(p).filter((id) => id !== p.heroId && !this.taken(id) && !this.players.some((q) => q !== p && q.heroId === id)).slice(0, cap);
     const old = new Map(p.followers.map((f) => [f.id, f]));
     p.followers = want.map((id, j) => {
       let f = old.get(id);
@@ -392,10 +409,26 @@ export class World {
     });
     for (const f of old.values()) this.root.remove(f.g);
   }
+  /** The TEAM button: all the friends warp into the hero you are, or jump out again. */
+  warpTeam() {
+    if (this.robot) return;
+    const on = !this.app.solo; this.app.setSolo(on);
+    for (const p of this.players) {
+      if (on) for (const f of p.followers) { const d = this.heroDef(f.id); gfx.burst({ x: f.x, y: f.y + 14, z: f.z }, { n: 12, colors: [d.main, d.light, '#ffffff'], speed: 150, life: 0.45, size: 5, dir: [p.x - f.x, 20, p.z - f.z], spread: 0.25 }); }
+      this.makeFollowers(p);
+      if (!on) for (const f of p.followers) { const d = this.heroDef(f.id); gfx.burst({ x: p.x, y: p.y + 14, z: p.z }, { n: 5, colors: [d.main, d.light], speed: 130, life: 0.5, size: 5 }); }
+      gfx.flash(p.x, p.y + p.h * 0.6, p.z, p.def.light || '#ffffff', 2, 160, 0.35);
+    }
+    sfx(on ? 'u_join' : 'u_swap'); this.hudKey = '';
+    ui.toast(on ? 'THE TEAM WARPED INTO ' + this.players[0].def.name + '!' : 'THE TEAM IS BACK!', 1.8);
+  }
   placeTeam(x, y, z, yaw = 0) {
     this.players.forEach((p, i) => {
-      const a = yaw + Math.PI / 2, off = (i - (this.players.length - 1) / 2) * (this.robot ? 0 : 30);
-      p.x = x + Math.sin(a) * off; p.z = z + Math.cos(a) * off; p.y = Math.max(y, this.support(p.x, p.z, y + 60).y); p.vx = p.vy = p.vz = 0; p.ry = yaw; p.onFloor = false; p.trail = []; p.fly = 0;
+      const a = yaw + Math.PI / 2; let off = (i - (this.players.length - 1) / 2) * (this.robot ? 0 : 30), back = 0;
+      if (this.net.active && !this.robot) { const g = this.placeInLine(i), all = this.net.playerCount, row = Math.floor(g / 3), inRow = Math.min(3, all - row * 3); off = (g % 3 - (inRow - 1) / 2) * 30; back = row * 30; } // online: next to each other, not inside each other
+      p.x = x + Math.sin(a) * off - Math.sin(yaw) * back; p.z = z + Math.cos(a) * off - Math.cos(yaw) * back;
+      if ((off || back) && Math.abs(this.support(p.x, p.z, y + 60).y - y) > 40) { p.x = x; p.z = z; }
+      p.y = Math.max(y, this.support(p.x, p.z, y + 60).y); p.vx = p.vy = p.vz = 0; p.ry = yaw; p.onFloor = false; p.trail = []; p.fly = 0;
       p.safe = { x: p.x, y: p.y, z: p.z };
       p.followers.forEach((f, j) => { const row = Math.floor(j / 2) + 1, side = (j % 2 ? 1 : -1) * (14 + row * 13); f.x = p.x - Math.sin(yaw) * row * 18 + Math.cos(yaw) * side; f.z = p.z - Math.cos(yaw) * row * 18 - Math.sin(yaw) * side; f.y = this.support(f.x, f.z, p.y + 40).y; f.ry = yaw; });
     });
@@ -451,7 +484,9 @@ export class World {
     // which way is "up the screen"
     const cy = this.cam.yaw, fx = Math.sin(cy), fz = Math.cos(cy), rx = -Math.cos(cy), rz = Math.sin(cy);
     let wx = fx * mz + rx * mx, wz = fz * mz + rz * mx; const wl = Math.hypot(wx, wz);
-    const sp = av.speed * p.speedK * (p.form === 1 ? 1.5 : 1);
+    p.running = !!pad.run && wl > 0.08;
+    const sp = av.speed * p.speedK * Math.max(p.form === 1 ? 1.5 : 1, p.running ? (this.robot ? RUN_ROBOT : RUN) : 1, p.fly > 0 ? 1.25 : 1);
+    if (this.firstPerson && !still) p.ry = this.cam.yaw; else
     if (wl > 0.08) { p.ry += angDiff(p.ry, Math.atan2(wx, wz)) * Math.min(1, dt * (this.robot ? 7 : 14)); }
     const tvx = wx * sp, tvz = wz * sp, acc = (p.onFloor ? av.accel : av.accel * 0.55) * dt;
     if (p.hurtT > 0.25) { /* knocked back: keeps flying */ } else {
@@ -463,6 +498,7 @@ export class World {
     if (p.onFloor) { p.airJumps = p.form === 0 ? 5 : 0; if (p.fly <= 0) p.flyReady = true; }
     let grav = av.grav;
     if (!still) this.buttons(p, dt);
+    if (!still && p.i === 0 && !this.robot) { if (pad.teamJust) this.warpTeam(); if (pad.viewJust) { if (this.players.length > 1) ui.toast('FIRST PERSON IS FOR ONE PLAYER ON A SCREEN', 2); else { this.app.setPref('view', this.firstPerson ? 'third' : 'first'); this.viewChanged(); } } }
     if (p.fly > 0) grav = 0;
     else if (p.buffer > 0 && p.coyote > 0) { p.vy = av.jump * p.jumpK * (p.form === 2 ? 1.35 : 1); p.buffer = 0; p.coyote = 0; p.onFloor = false; p.jumping = true; sfx('u_jump'); }
     else if (p.buffer > 0 && p.airJumps > 0 && !p.onFloor) { p.vy = av.jump * 0.8; p.airJumps--; p.buffer = 0; p.jumping = true; sfx('u_jump'); gfx.burst({ x: p.x, y: p.y, z: p.z }, { n: 8, color: '#ffffff', speed: 40, life: 0.35, size: 3 }); }
@@ -490,7 +526,7 @@ export class World {
     st.vx = spd; st.vy = -p.vy; st.onFloor = p.onFloor; st.t = this.t;
     if (this.robot) { st.missile = ease(st.missile, (p.cools.missile || 0) > 1.6 ? 1 : 0, 6, dt); st.bird = (p.cools.firebird || 0) > 4.6 ? 1 : 0; }
     p.holder.position.set(p.x, p.y, p.z); p.holder.rotation.y = p.ry;
-    p.holder.visible = !(p.invuln > 0 && p.hurtT <= 0 && Math.floor(this.t * 14) % 2 === 0);
+    p.holder.visible = !(p.invuln > 0 && p.hurtT <= 0 && Math.floor(this.t * 14) % 2 === 0) && !(this.firstPerson && !this.cam.film);
     try { p.model.update && p.model.update(st, dt); } catch (e) { if (!p.badModel) { p.badModel = true; console.error('hero model failed', e); } }
   }
   /** The power, swap and trick buttons (the hacks: fly, team wave, hero menu). */
@@ -501,14 +537,17 @@ export class World {
     if (pad.num >= 0 && !this.robot) { const all = this.pickable(p); if (all[pad.num]) this.chooseHero(p, all[pad.num]); } else if (pad.num >= 0) { const t = this.teamOf(p); if (t[pad.num]) this.setHero(p, t[pad.num]); }
     // JUMP + POWER together: fly on a jet of your own power for three seconds
     let flew = false;
-    if ((pad.jumpJust || pad.powerJust) && Math.abs(B.jpAt - B.pwAt) < 0.14 && p.fly <= 0 && p.flyReady && p.form < 0) { p.fly = FLY_TIME; p.flyT = 0; p.flyHold = 0.3; p.flyReady = false; p.jumping = false; p.buffer = 0; flew = true; sfx('u_jet'); if (!this.G.told.fly) { this.G.told.fly = 1; ui.toast('YOU ARE FLYING! HOLD JUMP TO KEEP GOING UP.', 3); } }
+    // (or the FLY key alone: many keyboards cannot tell three keys at once, so a direction would get lost)
+    if (pad.flyJust && p.fly > 0) p.fly = 0.001;
+    else if ((pad.flyJust || ((pad.jumpJust || pad.powerJust) && Math.abs(B.jpAt - B.pwAt) < 0.14)) && p.fly <= 0 && p.flyReady && p.form < 0) { p.fly = FLY_TIME; p.flyT = 0; p.flyHold = 0.3; p.flyReady = false; p.jumping = false; p.buffer = 0; flew = true; sfx('u_jet'); if (!this.G.told.fly) { this.G.told.fly = 1; ui.toast('YOU ARE FLYING! LET GO AND STEER. HOLD JUMP TO GO HIGHER.', 3.5); } }
     if (p.fly > 0) {
-      p.fly -= dt; p.flyT += dt; p.flyHold = pad.jump ? 0.3 : p.flyHold - dt;
-      p.vy += (this.av.jump * 0.48 - p.vy) * Math.min(1, dt * 6);
+      p.fly -= dt; p.flyT += dt; p.flyHold -= dt;
+      const up = pad.jump || p.flyHold > 0; // jump held: up. Let go: straight on at this height, so the hands are free to steer
+      p.vy += ((up ? this.av.jump * 0.48 : 0) - p.vy) * Math.min(1, dt * 6);
       p.jetT = (p.jetT || 0) - dt;
       if (p.jetT <= 0) { p.jetT = 0.035; const d = p.def; gfx.burst({ x: p.x, y: p.y + 1, z: p.z }, { n: 3, colors: [d.main, d.light, '#ffffff'], speed: 26 * this.av.shotScale, dir: [0, -1, 0], spread: 0.35, life: 0.45, size: 5 * this.av.shotScale, grav: 60 }); }
       if (Math.floor(p.flyT / 0.22) !== Math.floor((p.flyT - dt) / 0.22)) sfx('u_jet');
-      if (p.fly <= 0 || p.flyHold <= 0) { p.fly = 0; }
+      if (p.fly <= 0) p.fly = 0;
     }
     // SWAP + POWER held: everybody charges one giant wave
     const both = pad.swap && pad.power;
@@ -528,12 +567,13 @@ export class World {
   }
   pickable(p) { return this.robot ? this.teamOf(p) : this.G.leagues.flatMap((t) => TEAMS[t].members).filter((id) => this.G.heroes.includes(id)); }
   nextHero(p) {
-    const t = this.teamOf(p).filter((id) => id === p.heroId || !this.players.some((q) => q !== p && q.heroId === id));
+    const t = this.teamOf(p).filter((id) => id === p.heroId || !this.taken(id) && !this.players.some((q) => q !== p && q.heroId === id));
     if (t.length < 2) return;
     this.setHero(p, t[(t.indexOf(p.heroId) + 1) % t.length]);
   }
   chooseHero(p, id) {
     if (!id || id === p.heroId) return;
+    if (this.taken(id)) { sfx('u_hurt'); ui.toast('YOUR FRIEND IS ' + this.heroDef(id).name + ' RIGHT NOW', 1.8); return; }
     const other = this.players.find((q) => q !== p && q.heroId === id);
     if (!this.robot) { const team = HEROES[id].team; if (team !== p.team) { p.team = team; p.followers.forEach((f) => this.root.remove(f.g)); p.followers = []; } }
     if (other) { const mine = p.heroId; other.team = other.team === p.team ? other.team : other.team; this.setHero(other, HEROES[mine] && HEROES[mine].team === other.team ? mine : this.teamOf(other).find((q) => q !== id) || mine, true); }
@@ -544,7 +584,7 @@ export class World {
     this.picking = true; this.frozen++;
     const ids = this.pickable(p), two = this.players.length > 1;
     const id = await ui.pick({ title: (two ? 'P' + (p.i + 1) + ': ' : '') + (this.robot ? 'CHOOSE A WEAPON' : 'CHOOSE A HERO'), sel: p.heroId, cols: Math.min(ids.length, 9),
-      items: ids.map((q) => { const d = this.heroDef(q); return { id: q, name: d.name, sub: d.powerName, color: d.light || d.main, face: ui.face(this.robot ? d.face : 'hero_' + q) }; }) });
+      items: ids.map((q) => { const d = this.heroDef(q); return { id: q, name: d.name, sub: this.taken(q) ? 'YOUR FRIEND' : d.powerName, off: this.taken(q), color: d.light || d.main, face: ui.face(this.robot ? d.face : 'hero_' + q) }; }) });
     this.frozen--; this.picking = false; p.btn.on = false;
     if (id) this.chooseHero(p, id);
   }
@@ -552,7 +592,7 @@ export class World {
     p.sparkT = (p.sparkT || 0) - dt;
     if (p.sparkT > 0) return;
     p.sparkT = 0.04;
-    const ids = this.robot ? Object.keys(STATIONS) : [p.heroId, ...p.followers.map((f) => f.id)], d = this.heroDef(ids[(Math.random() * ids.length) | 0]), a = Math.random() * TAU, R = (40 + Math.random() * 30) * this.av.shotScale;
+    const ids = this.robot ? Object.keys(STATIONS) : this.teamOf(p), d = this.heroDef(ids[(Math.random() * ids.length) | 0]), a = Math.random() * TAU, R = (40 + Math.random() * 30) * this.av.shotScale;
     gfx.burst({ x: p.x + Math.cos(a) * R, y: p.y + p.h * (0.2 + Math.random() * 0.9), z: p.z + Math.sin(a) * R }, { n: 2, colors: [d.main, d.light], speed: 110 * this.av.shotScale, dir: [-Math.cos(a), 0, -Math.sin(a)], spread: 0.2, life: 0.32, size: 5 * this.av.shotScale });
     if (Math.random() < 0.3) gfx.flash(p.x, p.y + p.h * 0.6, p.z, d.light || d.main, 0.5 + this.waveC, 120 * this.av.shotScale, 0.2);
   }
@@ -561,7 +601,7 @@ export class World {
     const S = this.av.shotScale, dx = Math.sin(p.ry), dz = Math.cos(p.ry);
     this.players.forEach((q) => { q.charging = false; }); this.waveC = 0; this.waveCool = WAVE_COOL; p.cast = 0.6;
     sfx('u_wave'); gfx.shake(7 * S, 0.5);
-    const cols = (this.robot ? Object.values(STATIONS) : [p.heroId, ...p.followers.map((f) => f.id)].map((id) => HEROES[id])).map((d) => d.main);
+    const cols = (this.robot ? Object.values(STATIONS) : this.teamOf(p).map((id) => HEROES[id])).map((d) => d.main);
     this.wave = { x: p.x + dx * 20 * S, y: p.y + p.h * 0.5, z: p.z + dz * 20 * S, dx, dz, d: 0, len: 620 * S, w: 110 * S, cols, hit: new Set(), by: p };
     p.followers.forEach((f) => { f.state.act = 'cast'; f.castT = 0.6; });
     gfx.flash(p.x, p.y + p.h, p.z, '#ffffff', 3, 260 * S, 0.5);
@@ -617,6 +657,7 @@ export class World {
     for (const f of this.foes) if (!f.dead && !f.asleep) { if (f.core) { f.core.part.getWorldPosition(V2); look(V2.x, V2.y, V2.z, f.core.r); } else look(f.x, f.y + f.h * 0.55, f.z, f.r); }
     for (const t of this.targets) if (t.on && !t.done) look(t.x, t.y, t.z, t.r);
     if (best) { if (P.grav) best[1] = 0; const l = Math.hypot(best[0], best[1], best[2]) || 1; return [best[0] / l, best[1] / l, best[2] / l]; }
+    if (this.firstPerson && !P.grav) { const cp = Math.cos(this.cam.pitch); return [fx * cp, -Math.sin(this.cam.pitch), fz * cp]; }
     return [fx, 0, fz];
   }
   fire(P, ox, oy, oz, dir, p, d) {
@@ -761,7 +802,7 @@ export class World {
       const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz), far = Math.hypot(p.x - f.x, p.z - f.z);
       if (far > 520 || Math.abs(p.y - f.y) > 260) { f.x = tx; f.z = tz; f.y = ty; }
       let sp = 0;
-      if (d > 3) { sp = Math.min(d / dt, far > (row + 1) * gap + 40 ? 190 : 124); f.x += dx / d * sp * dt; f.z += dz / d * sp * dt; f.ry += angDiff(f.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 12); }
+      if (d > 3) { const lead = Math.hypot(p.vx, p.vz); sp = Math.min(d / dt, far > (row + 1) * gap + 40 ? Math.max(190, lead * 1.4) : Math.max(124, lead * 1.05)); f.x += dx / d * sp * dt; f.z += dz / d * sp * dt; f.ry += angDiff(f.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 12); }
       const gy = this.support(f.x, f.z, Math.max(f.y, ty) + 12).y;
       if (ty > gy + 6 && d > 3) { f.y = ease(f.y, ty, 9, dt); f.air = true; } else if (f.y > gy + 1) { f.vy -= 700 * dt; f.y += f.vy * dt; if (f.y <= gy) { f.y = gy; f.vy = 0; f.air = false; } else f.air = true; } else { f.y = gy; f.vy = 0; f.air = false; }
       f.castT = Math.max(0, (f.castT || 0) - dt);
@@ -952,7 +993,21 @@ export class World {
   }
 
   // ---- the camera
-  snapCam() { const c = this.cam; this.camTarget(c.tgt); this.camGoal(V); c.pos.copy(V); gfx.camera.position.copy(c.pos); gfx.camera.lookAt(c.tgt); gfx.focus.copy(c.tgt); }
+  /** Between looking over the hero's shoulder and looking out of the hero's eyes. */
+  viewChanged() {
+    const c = this.cam, p = this.players[0]; if (!p) return;
+    if (this.firstPerson) { c.yaw = p.ry; c.pitch = 0.04; c.eye = undefined; ui.toast('FIRST PERSON', 1.4); } else { c.pitch = 0.34; ui.cross(0, 0, false); this.snapCam(); ui.toast('THIRD PERSON', 1.4); }
+    sfx('u_select');
+  }
+  eyes(dt) {
+    const c = this.cam, p = this.players[0], y = p.y + p.h * 0.86, cp = Math.cos(c.pitch), G = gfx.camera;
+    c.eye = c.eye === undefined || Math.abs(c.eye - y) > 40 ? y : ease(c.eye, y, 22, dt);
+    const spd = Math.hypot(p.vx, p.vz); c.bob = p.onFloor && spd > 20 ? (c.bob || 0) + dt * spd * 0.085 : 0;
+    G.position.set(p.x, Math.max(c.eye + Math.sin(c.bob) * 0.5, this.hAt(p.x, p.z) + 6), p.z); c.pos.copy(G.position);
+    c.tgt.set(p.x + Math.sin(c.yaw) * cp * 60, G.position.y - Math.sin(c.pitch) * 60, p.z + Math.cos(c.yaw) * cp * 60);
+    G.lookAt(c.tgt); gfx.focus.set(p.x, p.y + this.av.camH, p.z);
+  }
+  snapCam() { const c = this.cam; if (this.firstPerson && this.players[0]) { c.eye = undefined; this.eyes(0.016); return; } this.camTarget(c.tgt); this.camGoal(V); c.pos.copy(V); gfx.camera.position.copy(c.pos); gfx.camera.lookAt(c.tgt); gfx.focus.copy(c.tgt); }
   camTarget(out) {
     const ps = this.players.filter((p) => !p.gunner), b = ps.length ? null : this.bodyPos();
     if (b) return out.set(b.x, b.y + this.av.camH, b.z);
@@ -974,13 +1029,16 @@ export class World {
   tickCam(dt, still) {
     const c = this.cam, cam = gfx.camera;
     if (c.film) { // a film shot
+      ui.cross(0, 0, false);
       const f = c.film; f.t += dt; const q = f.secs > 0 ? clamp(f.t / f.secs, 0, 1) : 1, e = q * q * (3 - 2 * q);
       cam.position.lerpVectors(f.p0, f.p1, e); V.lerpVectors(f.l0, f.l1, e); cam.lookAt(V); gfx.focus.copy(V);
       if (q >= 1 && f.res) { const r = f.res; f.res = null; r(); }
       return;
     }
     const pad = this.players[0] ? this.players[0].pad : null, two = this.players.length === 2;
-    if (!still || this.frozen > 0 || ui.talking) for (const p of this.players) { if (two && p.i === 1 && !this.robot) { c.yaw -= p.pad.lookX * 0.5; continue; } c.yaw -= p.pad.lookX * (two ? 0.5 : 1); c.pitch = clamp(c.pitch + p.pad.lookY, -0.2, 1.25); if (p.pad.lookX || p.pad.lookY) c.auto = 2.5; }
+    if (!still || this.frozen > 0 || ui.talking) for (const p of this.players) { if (two && p.i === 1 && !this.robot) { c.yaw -= p.pad.lookX * 0.5; continue; } c.yaw -= p.pad.lookX * (two ? 0.5 : 1); c.pitch = clamp(c.pitch + p.pad.lookY, this.firstPerson ? -1.2 : -0.2, 1.25); if (p.pad.lookX || p.pad.lookY) c.auto = 2.5; }
+    if (this.firstPerson && this.players[0]) { this.eyes(dt); ui.cross(0, 0, !still, '#ffffff'); return; }
+    ui.cross(0, 0, false);
     // with nobody steering it, the camera swings round behind the hero as they run
     c.auto -= dt;
     const p = this.players.find((q) => !q.gunner);
