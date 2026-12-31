@@ -77,6 +77,10 @@
   a.card:active { transform: translate(3px, 3px); box-shadow: 3px 3px 0 #000; }
   a.card:hover .play, a.card:focus-visible .play { background: var(--gold-hi); }
 
+  #music { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); font: 8px var(--px); padding: 1em 1.1em; min-height: 40px; color: var(--dim); background: var(--panel); border: 2px solid var(--line); cursor: pointer; }
+  #music[aria-pressed="true"] { color: var(--gold); }
+  #music:focus-visible { outline: 3px solid var(--sky); }
+
   /* the lock: a little padlock beside the price, and the box that asks for the code */
   .lock { display: none; width: 1.4em; height: 1.7em; color: var(--gold); margin-left: .7em; vertical-align: -.35em; }
   .locked .lock { display: inline-block; }
@@ -109,6 +113,7 @@
 </style>
 </head>
 <body>
+<button id="music" type="button" aria-pressed="true">MUSIC: ON</button>
 <header>
   <img class="emblem" src="/icon.png" alt="" width="64" height="64">
   <h1>TEAM JUSTICE <span>GAMES</span></h1>

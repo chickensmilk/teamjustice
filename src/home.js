@@ -1,5 +1,18 @@
 // The home page only needs the pixel font the games use.
 import '@fontsource/press-start-2p/index.css';
+import { Chip, SONGS } from './audio/chip.js';
+
+// ---- soft music: the Team Justice title tune, slower and quieter, with round sounds and hardly any drums
+SONGS.lobby = {
+  ...SONGS.title, bpm: 100, echo: 0.3, drum: 'k-------h-------'.repeat(16),
+  mix: { lead: { w: 'triangle', vol: 0.085, gate: 0.9, a: 0.03 }, harm: { w: 'sine', vol: 0.034, gate: 0.8, a: 0.02 }, bass: { w: 'sine', vol: 0.075, gate: 0.85, a: 0.02 }, drum: { vol: 0.03 } },
+};
+const SOUND = 'team-justice-home-sound', music = document.getElementById('music');
+let on = true; try { on = localStorage.getItem(SOUND) !== 'off'; } catch (e) { /* on */ }
+const tune = () => { if (on) Chip.play('lobby'); else Chip.stop(); music.setAttribute('aria-pressed', on); music.textContent = on ? 'MUSIC: ON' : 'MUSIC: OFF'; };
+music.addEventListener('click', () => { on = !on; try { localStorage.setItem(SOUND, on ? 'on' : 'off'); } catch (e) { /* fine */ } tune(); });
+window.addEventListener('pagehide', () => Chip.stop()); window.addEventListener('pageshow', tune);
+tune(); Chip.unlock(); // browsers that do not allow sound yet start it at the first tap, click or key
 
 // ---- the lock (public/lock.js knows when it is on, and which code opens it)
 const lock = window.TJLock, ask = document.getElementById('ask'), code = document.getElementById('code'), wrong = document.getElementById('wrong');
