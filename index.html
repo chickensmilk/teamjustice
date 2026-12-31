@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="/lock.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05060f">
 <title>Team Justice Games</title>
@@ -76,6 +77,22 @@
   a.card:active { transform: translate(3px, 3px); box-shadow: 3px 3px 0 #000; }
   a.card:hover .play, a.card:focus-visible .play { background: var(--gold-hi); }
 
+  /* the lock: a little padlock beside the price, and the box that asks for the code */
+  .lock { display: none; width: 1.4em; height: 1.7em; color: var(--gold); margin-left: .7em; vertical-align: -.35em; }
+  .locked .lock { display: inline-block; }
+  dialog { border: 3px solid var(--gold); background: var(--panel); color: var(--white); box-shadow: 8px 8px 0 #000; padding: 26px 22px; width: min(340px, calc(100vw - 32px)); text-align: center; font-family: var(--px); }
+  dialog::backdrop { background: rgba(5, 6, 15, .82); }
+  dialog svg { width: 40px; height: 48px; color: var(--gold); }
+  dialog h2 { margin: 14px 0 18px; font-size: 13px; font-weight: 400; color: var(--gold); line-height: 1.7; }
+  dialog input { width: 100%; font: 28px var(--px); letter-spacing: .45em; text-indent: .45em; text-align: center; color: var(--white); background: var(--night); border: 3px solid var(--line); border-radius: 0; padding: 14px 0; outline: none; }
+  dialog input:focus { border-color: var(--sky); }
+  dialog p { min-height: 1.7em; margin: 12px 0; font-size: 9px; color: var(--pink); }
+  dialog .buttons { display: flex; gap: 14px; justify-content: center; }
+  dialog button { font: 11px var(--px); padding: 1em 1.2em; border: 2px solid var(--line); background: var(--panel-2); color: var(--white); cursor: pointer; }
+  dialog button.ok { background: var(--gold); color: #141424; border-color: var(--gold); }
+  dialog.no { animation: no .3s steps(6); }
+  @keyframes no { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+
   /* games that are not here yet */
   .card.soon { border-style: dashed; }
   .card.soon .name { color: var(--dim); }
@@ -105,7 +122,7 @@
         <img class="art" src="/galaxy-card.png" alt="The title screen of The Team Justice Galaxy Game, with Inferno and Water Girl" width="768" height="432">
         <div class="info">
           <h2 class="name">THE TEAM JUSTICE GALAXY GAME</h2>
-          <div class="row"><span class="price">PRICE: <b>FREE</b></span><span class="play">PLAY</span></div>
+          <div class="row"><span class="price">PRICE: <b>FREE</b><svg class="lock" viewBox="0 0 10 12" aria-label="Locked" role="img" shape-rendering="crispEdges"><path d="M2 5V2h1V1h1V0h2v1h1v1h1v3h1v1h1v6H0V6h1V5zM3 5h4V3H6V2H4v1H3zM4 7v2h2V7z" fill="currentColor" fill-rule="evenodd"/></svg></span><span class="play">PLAY</span></div>
         </div>
       </a>
     </li>
@@ -114,7 +131,7 @@
         <img class="art" src="/time-card.png" alt="The title screen of Team Justice: Traveling Through Time, with Inferno, Electro and a time machine" width="768" height="432">
         <div class="info">
           <h2 class="name">TEAM JUSTICE: TRAVELING THROUGH TIME</h2>
-          <div class="row"><span class="price">PRICE: <b>$2.79</b></span><span class="play">PLAY</span></div>
+          <div class="row"><span class="price">PRICE: <b>$2.79</b><svg class="lock" viewBox="0 0 10 12" aria-label="Locked" role="img" shape-rendering="crispEdges"><path d="M2 5V2h1V1h1V0h2v1h1v1h1v3h1v1h1v6H0V6h1V5zM3 5h4V3H6V2H4v1H3zM4 7v2h2V7z" fill="currentColor" fill-rule="evenodd"/></svg></span><span class="play">PLAY</span></div>
         </div>
       </a>
     </li>
@@ -123,7 +140,7 @@
         <img class="art smooth" src="/sky-card.png" alt="The Phoenix Jet on a golden cloud, with six of the Team Justice heroes, from Team Justice: Above the Clouds" width="768" height="432">
         <div class="info">
           <h2 class="name">TEAM JUSTICE: ABOVE THE CLOUDS</h2>
-          <div class="row"><span class="price">PRICE: <b>$13.18</b></span><span class="play">PLAY</span></div>
+          <div class="row"><span class="price">PRICE: <b>$13.18</b><svg class="lock" viewBox="0 0 10 12" aria-label="Locked" role="img" shape-rendering="crispEdges"><path d="M2 5V2h1V1h1V0h2v1h1v1h1v3h1v1h1v6H0V6h1V5zM3 5h4V3H6V2H4v1H3zM4 7v2h2V7z" fill="currentColor" fill-rule="evenodd"/></svg></span><span class="play">PLAY</span></div>
         </div>
       </a>
     </li>
@@ -133,12 +150,22 @@
         <div class="info">
           <span class="tag">NEW</span>
           <h2 class="name">TEAM JUSTICE: HEROES OF THE UNIVERSES</h2>
-          <div class="row"><span class="price">PRICE: <b>$30</b></span><span class="play">PLAY</span></div>
+          <div class="row"><span class="price">PRICE: <b>$30</b><svg class="lock" viewBox="0 0 10 12" aria-label="Locked" role="img" shape-rendering="crispEdges"><path d="M2 5V2h1V1h1V0h2v1h1v1h1v3h1v1h1v6H0V6h1V5zM3 5h4V3H6V2H4v1H3zM4 7v2h2V7z" fill="currentColor" fill-rule="evenodd"/></svg></span><span class="play">PLAY</span></div>
         </div>
       </a>
     </li>
   </ul>
 </main>
+
+<dialog id="ask" aria-labelledby="ask-title">
+  <form method="dialog" autocomplete="off">
+    <svg viewBox="0 0 10 12" aria-hidden="true" shape-rendering="crispEdges"><path d="M2 5V2h1V1h1V0h2v1h1v1h1v3h1v1h1v6H0V6h1V5zM3 5h4V3H6V2H4v1H3zM4 7v2h2V7z" fill="currentColor" fill-rule="evenodd"/></svg>
+    <h2 id="ask-title">PLEASE INSERT CODE</h2>
+    <input id="code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="The four-digit code" aria-describedby="wrong">
+    <p id="wrong" role="alert"></p>
+    <div class="buttons"><button type="button" id="no">BACK</button><button type="submit" class="ok">UNLOCK</button></div>
+  </form>
+</dialog>
 
 <footer>TEAMJUSTICEGAMES.COM</footer>
 <script type="module" src="/src/home.js"></script>
