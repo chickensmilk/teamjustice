@@ -55,6 +55,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PREFS = 'team-justice-uni-controls';
 const sfx = (n) => { try { Chip.sfx(n); } catch (e) { /* not there */ } };
 const song = (n) => { try { Chip.play(n); } catch (e) { /* not there */ } };
+Chip.remember(false); // music and sound effects as the player left them
 
 export const app = {
   G: null, scene: null, def: null, paused: false, busy: false, loading: false, queue: [], net, talk: null, talkId: 0, mode: 'title',
@@ -345,13 +346,14 @@ export const app = {
     for (;;) {
       const items = [{ text: 'KEEP PLAYING' }, { text: 'CONTROLS' }, { text: 'HOW TO PLAY' }];
       if (this.host) items.push({ text: 'START THIS STAGE AGAIN' });
-      items.push({ text: 'GRAPHICS', note: gfx.quality === 'best' ? 'BEST' : 'FAST' }, { text: 'SOUND', note: Chip.muted ? 'OFF' : 'ON' }, { text: 'QUIT TO THE TITLE' });
+      items.push({ text: 'GRAPHICS', note: gfx.quality === 'best' ? 'BEST' : 'FAST' }, { text: 'MUSIC', note: Chip.musicOn ? 'ON' : 'OFF' }, { text: 'SOUND EFFECTS', note: Chip.sfxOn ? 'ON' : 'OFF' }, { text: 'QUIT TO THE TITLE' });
       const i = await ui.menu({ title: 'PAUSED', sub: (this.def ? this.def.name : '') + (net.active ? '\nGAME CODE:  ' + net.code + '   (' + net.playerCount + ' PLAYERS)' : ''), items, back: true, sel: this.pauseSel || 0 });
       const pick = i < 0 ? 'KEEP PLAYING' : items[i].text; this.pauseSel = Math.max(0, i);
       if (pick === 'CONTROLS') { await this.controls(); continue; }
       if (pick === 'HOW TO PLAY') { await this.howTo(); continue; }
       if (pick === 'GRAPHICS') { gfx.setQuality(gfx.quality === 'best' ? 'fast' : 'best'); continue; }
-      if (pick === 'SOUND') { Chip.toggleMute(); continue; }
+      if (pick === 'MUSIC') { Chip.toggleMusic(); continue; }
+      if (pick === 'SOUND EFFECTS') { Chip.toggleSfx(); sfx('u_select'); continue; }
       this.pauseSel = 0; this.pausing = false; this.paused = false;
       try { Chip.duck(false); } catch (e) { /* fine */ }
       if (pick === 'START THIS STAGE AGAIN') { await ui.fade(1, 0.3); return this.runStage(this.def.id); }

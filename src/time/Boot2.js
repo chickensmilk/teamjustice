@@ -31,8 +31,7 @@ export class Boot2 extends Phaser.Scene {
     addTimeMusic();
     addFutureMusic();
     Chip.init();
-    G.muted = savedMuted();
-    if (G.muted && !Chip.muted) Chip.toggleMute();
+    Chip.remember(savedMuted()); G.muted = Chip.muted;
     this.scene.start('Title');
   }
 }

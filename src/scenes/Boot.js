@@ -17,8 +17,7 @@ export class Boot extends Phaser.Scene {
     makeBackdrops(this);
     this.anims.create({ key: 'fire_burn', frames: [{ key: 'firewall', frame: 0 }, { key: 'firewall', frame: 1 }], frameRate: 8, repeat: -1 });
     Chip.init();
-    G.muted = savedMuted();
-    if (G.muted && !Chip.muted) Chip.toggleMute();
+    Chip.remember(savedMuted()); G.muted = Chip.muted;
     this.scene.start('Title');
   }
 }

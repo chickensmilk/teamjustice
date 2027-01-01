@@ -544,7 +544,19 @@ export const SFX_NAMES = Object.keys(SFX);
 export { SFX, tone, noise, seq, rep, arp, prog };
 
 // ---------------------------------------------------------------- engine
-let muted = false;
+// Two switches, music and sound effects, which the games share and remember. `last` is what M brings back after silence.
+const SWITCHES = 'team-justice-sound';
+const sw = { music: true, sfx: true, last: null };
+const watchers = new Set();
+let ducked = false;
+const musicLevel = () => (sw.music ? (ducked ? 0.2 : 0.9) : 0);
+const sfxLevel = () => (sw.sfx ? 1.4 : 0);
+function setSwitches(music, sfx) {
+  sw.music = music; sw.sfx = sfx;
+  safe(() => localStorage.setItem(SWITCHES, JSON.stringify(sw)));
+  safe(() => { if (!A.ctx) return; A.music.gain.setTargetAtTime(musicLevel(), A.ctx.currentTime, 0.03); A.sfx.gain.setTargetAtTime(sfxLevel(), A.ctx.currentTime, 0.015); });
+  watchers.forEach((fn) => safe(fn));
+}
 let current = null; // the looping song the game wants (even while locked or under a jingle)
 let player = null; // the looping playback that is actually sounding
 let jing = null; // { p: playback | null, timer }
@@ -566,11 +578,11 @@ function init() {
     comp.attack.value = 0.003;
     comp.release.value = 0.2;
     A.master = ctx.createGain();
-    A.master.gain.value = muted ? 0 : MASTER_VOL;
+    A.master.gain.value = MASTER_VOL;
     A.music = ctx.createGain();
-    A.music.gain.value = 0.9;
+    A.music.gain.value = musicLevel();
     A.sfx = ctx.createGain(); // separate bus so effects cut through the music
-    A.sfx.gain.value = 1.4;
+    A.sfx.gain.value = sfxLevel();
     A.music.connect(comp);
     A.sfx.connect(comp);
     comp.connect(A.master);
@@ -770,16 +782,28 @@ export const Chip = {
   },
   /** Turn the music down (while the game is paused) or back up. */
   duck(on) {
-    safe(() => A.ctx && A.music.gain.setTargetAtTime(on ? 0.2 : 0.9, A.ctx.currentTime, 0.05));
+    ducked = !!on;
+    safe(() => A.ctx && A.music.gain.setTargetAtTime(musicLevel(), A.ctx.currentTime, 0.05));
   },
-  /** Toggle mute; returns the new muted state. */
+  /** Read the remembered switches (each game calls this once as it starts). wasMuted: the game's older all-or-nothing setting. */
+  remember(wasMuted) {
+    let d = null;
+    safe(() => { d = JSON.parse(localStorage.getItem(SWITCHES) || 'null'); });
+    if (d) { sw.last = d.last || null; setSwitches(d.music !== false, d.sfx !== false); } else if (wasMuted) setSwitches(false, false);
+  },
+  get musicOn() { return sw.music; },
+  get sfxOn() { return sw.sfx; },
+  toggleMusic() { setSwitches(!sw.music, sw.sfx); },
+  toggleSfx() { setSwitches(sw.music, !sw.sfx); },
+  /** Call fn whenever a switch changes; returns a function that stops it. */
+  watch(fn) { watchers.add(fn); return () => watchers.delete(fn); },
+  /** Everything off, or back to how it was; returns true when all is silent. */
   toggleMute() {
-    muted = !muted;
-    safe(() => A.ctx && A.master.gain.setTargetAtTime(muted ? 0 : MASTER_VOL, A.ctx.currentTime, 0.015));
-    return muted;
+    if (sw.music || sw.sfx) { sw.last = [sw.music, sw.sfx]; setSwitches(false, false); } else { const l = sw.last || [true, true]; setSwitches(l[0], l[1]); }
+    return Chip.muted;
   },
   get muted() {
-    return muted;
+    return !sw.music && !sw.sfx;
   },
   /** Name of the looping song (or null). */
   get current() {

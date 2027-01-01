@@ -56,8 +56,7 @@ export class Boot3 extends Phaser.Scene {
     if (!this.anims.exists('fire_burn')) this.anims.create({ key: 'fire_burn', frames: [{ key: 'firewall', frame: 0 }, { key: 'firewall', frame: 1 }], frameRate: 8, repeat: -1 });
     addSkyMusic();
     Chip.init();
-    G.muted = savedMuted();
-    if (G.muted && !Chip.muted) Chip.toggleMute();
+    Chip.remember(savedMuted()); G.muted = Chip.muted;
     const l = document.getElementById('loading'); if (l) l.remove();
     this.scene.start('Title');
   }

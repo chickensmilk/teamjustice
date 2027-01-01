@@ -157,8 +157,8 @@ function build() {
 
   const mute = $('t-mute');
   const paintMute = () => { mute.textContent = Chip.muted ? 'SOUND OFF' : 'SOUND ON'; };
-  mute.addEventListener('pointerdown', (e) => { stop(e); G.muted = Chip.toggleMute(); saveMuted(); paintMute(); });
-  paintMute();
+  mute.addEventListener('pointerdown', (e) => { stop(e); G.muted = Chip.toggleMute(); saveMuted(); });
+  paintMute(); Chip.watch(paintMute);
   const full = $('t-full'), doc = document.documentElement;
   if (!doc.requestFullscreen) full.style.display = 'none';
   full.addEventListener('pointerup', async (e) => { // browsers only allow full screen when the finger lifts
